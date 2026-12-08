@@ -71,7 +71,7 @@ function capabilityLabel(value) {
 function statusPanel(data) {
 	var rows = [
 		[ _('运行平台'), platformLabel(data && data.platform) ],
-		[ _('内核版本'), data && data.kernel || _('未知') ],
+		[ _('宿主机/本机内核版本'), data && (data.kernel_release || data.kernel) || _('未知') ],\n\t\t[ _('本机内核包 ABI'), data && data.installed_kernel_abi || _('仅物理机/QEMU 检测') ],\n\t\t[ _('候选模块 ABI'), data && data.candidate_kernel_abi || _('无候选或无需安装') ],
 		[ _('hide.me 账户'), data && data.logged_in ? _('已登录') : _('未登录') ],
 		[ _('WireGuard 工具'), data && data.wireguard_tools ? _('已安装') : _('未安装') ],
 		[ _('内核隧道能力'), data && data.wireguard_kernel_capability ? capabilityLabel(data.wireguard_kernel_capability) : _('请运行环境检测') ],
@@ -122,7 +122,7 @@ function statusPanel(data) {
 							_('检测结果：') + (result && result.ok ? _('通过') : _('未通过')),
 							_('运行平台：') + platformLabel(result.platform),
 							_('内核来源：') + kernelProviderLabel(result.kernel_provider),
-							_('内核版本：') + (result.kernel || _('未知')),
+							_('宿主机/本机内核版本：') + (result.kernel_release || result.kernel || _('未知')),\n\t\t\t\t\t\t\tresult.installed_kernel_abi ? _('当前内核包 ABI：') + result.installed_kernel_abi : null,\n\t\t\t\t\t\t\tresult.candidate_kernel_abi ? _('候选 WireGuard 模块 ABI：') + result.candidate_kernel_abi : null,
 							_('WireGuard 工具：') + (result.wireguard_tools === 'available' ? _('已安装') : result.wireguard_tools === 'missing' ? _('缺失') : _('未知')),
 							_('内核隧道能力：') + capabilityLabel(result.wireguard_kernel_capability)
 						];
