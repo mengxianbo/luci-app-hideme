@@ -104,9 +104,12 @@ jobs:
         working-directory: ${{ runner.temp }}/openwrt-sdk
         run: |
           set -eux
-          find bin/packages -type f -name 'luci-app-hideme_*.ipk' -print -quit | grep .
+          MAIN_IPK="$(find bin/packages -type f -name 'luci-app-hideme_*.ipk' -print -quit)"
+          I18N_IPK="$(find bin/packages -type f -name 'luci-i18n-hideme-zh-cn_*.ipk' -print -quit)"
+          test -n "$MAIN_IPK"
+          test -n "$I18N_IPK" || { echo "Missing Simplified Chinese LuCI translation package"; find bin/packages -type f -name '*hideme*.ipk' -print; exit 1; }
           mkdir -p "${GITHUB_WORKSPACE}/dist"
-          find bin/packages -type f -name 'luci-app-hideme_*.ipk' -exec cp -v {} "${GITHUB_WORKSPACE}/dist/" \;
+          cp -v "$MAIN_IPK" "$I18N_IPK" "${GITHUB_WORKSPACE}/dist/"
           sha256sum "${GITHUB_WORKSPACE}"/dist/*.ipk | tee "${GITHUB_WORKSPACE}/dist/SHA256SUMS"
 
           # Verify executable bits in the final IPK payload, not only the staging tree.
