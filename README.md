@@ -14,7 +14,7 @@ Independent hide.me VPN manager and loopback SOCKS5 provider for OpenWrt 24.10.x
 
 ## Runtime WireGuard compatibility
 
-The plugin does not bundle a device-specific kernel module. It detects physical, QEMU/KVM, and PVE LXC environments and prepares prerequisites according to the actual runtime:
+The plugin declares `wireguard-tools` as an automatic package dependency, so users do not install it separately. A mandatory runtime preparation path detects physical, QEMU/KVM, and PVE LXC environments and prepares kernel prerequisites according to the actual runtime. If the userspace tool is unexpectedly missing, the helper attempts a package-feed repair:
 
 - Physical and QEMU/KVM: compare the candidate `kmod-wireguard` package's declared kernel dependency with the exact installed OpenWrt `kernel` package version before installation. opkg performs a second dependency check. No force flags or ABI bypasses are used.
 - PVE LXC: never install or load a kernel module inside the container. Install only `wireguard-tools`; use the PVE host kernel and require the container to pass a real interface create/delete probe.
