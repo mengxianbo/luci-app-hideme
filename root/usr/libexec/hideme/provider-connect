@@ -202,9 +202,12 @@ esac
 # isolated policy routing and kill switch before applying this config.
 wgconf="$RUNDIR/wireguard.conf"
 {
-	printf '[Interface]\nPrivateKey=%s\n' "$private_key"
+	# wg-quick must not install routes or alter the system default route.
+	# The isolated policy table and kill switch are owned by the dataplane layer.
+	printf '[Interface]\nPrivateKey=%s\nAddress=%s,%s\nTable=off\n' \
+		"$private_key" "$(sed -n '6p' "$work/metadata")" "$(sed -n '7p' "$work/metadata")"
 	printf '[Peer]\nPublicKey=%s\nPresharedKey=%s\n' "$(sed -n '1p' "$work/metadata")" "$(sed -n '2p' "$work/metadata")"
-	printf 'AllowedIPs=0.0.0.0/0\nAllowedIPs=::/0\n'
+	printf 'AllowedIPs=0.0.0.0/0,::/0\n'
 	case "$endpoint_ip" in
 	*:* ) endpoint_value="[$endpoint_ip]" ;;
 	* ) endpoint_value="$endpoint_ip" ;;
