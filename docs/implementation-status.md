@@ -45,3 +45,10 @@ This is a login-only unit. Token refresh, connect-response parsing, WireGuard se
 The LuCI overview now includes username and masked-password fields with a dedicated login action. Credentials are submitted only over HTTPS to the package's restricted rpcd hideme.login method. The form fields are explicitly excluded from UCI writes and cleared after the RPC completes. The backend sends the provider authentication request and persists only the access token with root-only filesystem permissions.
 
 The login UI and RPC bridge are committed, but still require validation on a running OpenWrt 24.10.8 image (rpcd plugin discovery/ACL, LuCI RPC invocation, and a real provider login). This does not enable the VPN data plane.
+
+
+## Terminal-independent LuCI operation
+
+The login backend is RPC-only: it reads credential JSON supplied by rpcd and has no TTY, /dev/tty, stty, or interactive fallback. Account credentials are accepted only through the LuCI login form and are never written to UCI or a file. The legacy shell CLI is no longer installed as a package entry point. Service lifecycle remains managed by procd/init; normal account login and configuration do not require SSH or a terminal.
+
+The LuCI login flow still requires validation on a live OpenWrt 24.10.8 system, including rpcd method invocation and a real hide.me account login. This change does not claim that the tunnel/SOCKS data plane is complete.
