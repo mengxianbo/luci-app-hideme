@@ -1,11 +1,20 @@
 {
-	"luci-app-hideme": {
-		"description": "Manage the isolated hide.me SOCKS5 service",
-		"read": {
-			"uci": [ "hideme" ]
-		},
-		"write": {
-			"uci": [ "hideme" ]
-		}
-	}
+  "luci-app-hideme": {
+    "description": "Manage the isolated hide.me SOCKS5 service",
+    "read": {
+      "uci": [
+        "hideme"
+      ]
+    },
+    "write": {
+      "uci": [
+        "hideme"
+      ]
+    },
+    "ubus": {
+      "hideme": [
+        "login"
+      ]
+    }
+  }
 }
