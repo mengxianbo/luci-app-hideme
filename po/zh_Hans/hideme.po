@@ -94,3 +94,60 @@ msgstr "hide.me 登录 RPC 请求失败，请检查 rpcd 权限和 hideme 服务
 
 msgid "hide.me login: backend privilege check failed."
 msgstr "hide.me 登录失败：后端权限检查未通过。"
+
+msgid "hide.me 管理"
+msgstr "hide.me 管理"
+
+msgid "hide.me VPN 管理"
+msgstr "hide.me VPN 管理"
+
+msgid "通过中文网页界面管理 hide.me 账户和独立 WireGuard SOCKS5 服务。日常操作不需要 SSH 或终端。"
+msgstr "通过中文网页界面管理 hide.me 账户和独立 WireGuard SOCKS5 服务。日常操作不需要 SSH 或终端。"
+
+msgid "运行状态"
+msgstr "运行状态"
+
+msgid "账户登录"
+msgstr "账户登录"
+
+msgid "账户状态："
+msgstr "账户状态："
+
+msgid "运行平台："
+msgstr "运行平台："
+
+msgid "内核来源："
+msgstr "内核来源："
+
+msgid "内核版本："
+msgstr "内核版本："
+
+msgid "WireGuard 工具："
+msgstr "WireGuard 工具："
+
+msgid "内核隧道能力："
+msgstr "内核隧道能力："
+
+msgid "VPN 服务："
+msgstr "VPN 服务："
+
+msgid "自动检测并准备 WireGuard"
+msgstr "自动检测并准备 WireGuard"
+
+msgid "WireGuard 环境检测"
+msgstr "WireGuard 环境检测"
+
+msgid "WireGuard 检测报告"
+msgstr "WireGuard 检测报告"
+
+msgid "当前版本正在完善 VPN 数据通道和防泄漏保护。完成验证前不会启动代理，也不会回落到普通 WAN。"
+msgstr "当前版本正在完善 VPN 数据通道和防泄漏保护。完成验证前不会启动代理，也不会回落到普通 WAN。"
+
+msgid "正在识别运行环境、检查并自动准备 WireGuard 组件。此过程可能需要下载软件包，请稍候。"
+msgstr "正在识别运行环境、检查并自动准备 WireGuard 组件。此过程可能需要下载软件包，请稍候。"
+
+msgid "检测未通过，VPN 服务将保持关闭，不会使用 WAN 作为备用出口。"
+msgstr "检测未通过，VPN 服务将保持关闭，不会使用 WAN 作为备用出口。"
+
+msgid "将此地址添加到 PassWall 作为 SOCKS5 上游节点。仅监听本机回环地址，不对 LAN 或 WAN 开放。"
+msgstr "将此地址添加到 PassWall 作为 SOCKS5 上游节点。仅监听本机回环地址，不对 LAN 或 WAN 开放。"
