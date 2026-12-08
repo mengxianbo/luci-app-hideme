@@ -52,3 +52,12 @@ The login UI and RPC bridge are committed, but still require validation on a run
 The login backend is RPC-only: it reads credential JSON supplied by rpcd and has no TTY, /dev/tty, stty, or interactive fallback. Account credentials are accepted only through the LuCI login form and are never written to UCI or a file. The legacy shell CLI is no longer installed as a package entry point. Service lifecycle remains managed by procd/init; normal account login and configuration do not require SSH or a terminal.
 
 The LuCI login flow still requires validation on a live OpenWrt 24.10.8 system, including rpcd method invocation and a real hide.me account login. This change does not claim that the tunnel/SOCKS data plane is complete.
+
+
+## RPC protocol audit and terminal-path removal
+
+The rpcd executable-plugin protocol was checked against the OpenWrt rpcd implementation: `list` declares method argument types, and `call <method>` receives the JSON argument object on stdin and must emit a JSON object on stdout. The current helper follows that transport contract. The LuCI RPC declaration was corrected to request the entire reply object (the `expect` option accepts a single selector) and to reject ubus call errors.
+
+The old `root/usr/sbin/hideme` terminal-oriented CLI source has been deleted and is no longer part of the package. A repository search for `/dev/tty` and `stty -echo` returned no matches. Shell scripts remain only as internal OpenWrt service/RPC backend components; users do not need a shell or terminal to operate the plugin.
+
+Still not device-certified: rpcd discovery and ACL behavior, browser-to-ubus login, provider credentials, and all VPN dataplane functions require an actual OpenWrt 24.10.8 test system.
