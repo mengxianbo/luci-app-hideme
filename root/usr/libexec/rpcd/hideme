@@ -33,7 +33,7 @@ io.write(json.stringify({
   service_ready=false,
   state="not_ready",
   message="VPN data plane and SOCKS5 activation are not yet certified"
-}), "\\n")
+}))
 '
 }
 
