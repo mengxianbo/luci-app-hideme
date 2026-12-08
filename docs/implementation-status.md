@@ -38,3 +38,10 @@ This is only a transport primitive. It does not yet implement credential prompti
 The package now includes an interactive login helper at /usr/libexec/hideme/login. It reads username/password from the controlling TTY, sends the audited JSON request, accepts only the upstream-observed JSON string token response, and stores only the access token under /etc/hideme/ with root-only permissions. Passwords are not saved in UCI or files.
 
 This is a login-only unit. Token refresh, connect-response parsing, WireGuard setup, dataplane isolation, and SOCKS5 remain unimplemented. The init service remains intentionally blocked; no live provider authentication or device test is claimed.
+
+
+## LuCI credential form
+
+The LuCI overview now includes username and masked-password fields with a dedicated login action. Credentials are submitted only over HTTPS to the package's restricted rpcd hideme.login method. The form fields are explicitly excluded from UCI writes and cleared after the RPC completes. The backend sends the provider authentication request and persists only the access token with root-only filesystem permissions.
+
+The login UI and RPC bridge are committed, but still require validation on a running OpenWrt 24.10.8 image (rpcd plugin discovery/ACL, LuCI RPC invocation, and a real provider login). This does not enable the VPN data plane.
