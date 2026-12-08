@@ -2,6 +2,15 @@
 'require view';
 'require form';
 'require uci';
+'require rpc';
+'require ui';
+
+var callLogin = rpc.declare({
+	object: 'hideme',
+	method: 'login',
+	params: [ 'username', 'password' ],
+	expect: { ok: false, message: '' }
+});
 
 return view.extend({
 	load: function() {
@@ -9,10 +18,47 @@ return view.extend({
 	},
 
 	render: function() {
-		var m, s, o;
+		var m, s, o, auth, username, password, loginButton;
 
 		m = new form.Map('hideme', _('hide.me VPN SOCKS5'),
 			_('Independent hide.me WireGuard tunnel for a local PassWall SOCKS5 upstream. The service remains disabled until its fail-closed data plane is installed and verified.'));
+
+		auth = m.section(form.TypedSection, 'hideme', _('hide.me account'));
+		auth.anonymous = true;
+		auth.addremove = false;
+
+		username = auth.option(form.Value, '_account_username', _('hide.me username'));
+		username.rmempty = false;
+		username.maxlength = 256;
+		username.description = _('Used only for authentication. It is not saved in router configuration.');
+
+		password = auth.option(form.Value, '_account_password', _('hide.me password'));
+		password.password = true;
+		password.rmempty = false;
+		password.maxlength = 1024;
+		password.description = _('Password is submitted only when you click Login. It is not saved in UCI or displayed after submission.');
+
+		loginButton = auth.option(form.Button, '_account_login', _('Login'));
+		loginButton.inputtitle = _('Login to hide.me');
+		loginButton.inputstyle = 'apply';
+		loginButton.onclick = function(ev, section_id) {
+			var user = username.formvalue(section_id);
+			var pass = password.formvalue(section_id);
+			if (!user || !pass) {
+				ui.addNotification(null, E(_('Enter your hide.me username and password.')), 'warning');
+				return;
+			}
+			return callLogin(user, pass).then(function(res) {
+				password.formvalue(section_id, '');
+				if (res && res.ok)
+					ui.addNotification(null, E(_('hide.me login successful. Access token stored securely.')), 'info');
+				else
+					ui.addNotification(null, E(_('hide.me login failed. Check credentials and provider connectivity.')), 'error');
+			}).catch(function() {
+				password.formvalue(section_id, '');
+				ui.addNotification(null, E(_('hide.me login request failed.')), 'error');
+			});
+		};
 
 		s = m.section(form.NamedSection, 'main', 'hideme', _('Service settings'));
 		s.addremove = false;
@@ -26,7 +72,7 @@ return view.extend({
 		o.default = 'any.hideservers.net';
 		o.rmempty = false;
 		o.datatype = 'hostname';
-		o.description = _('Provider server hostname. Only hide.me hideservers.net hostnames are accepted. Fixed PassWall SOCKS5 endpoint: 127.0.0.1:44026. Current status: NOT READY; dynamic authentication, isolated WireGuard routing, firewall kill switch, and SOCKS5 adapters are not yet certified.');
+		o.description = _('Provider server hostname. Fixed PassWall SOCKS5 endpoint: 127.0.0.1:44026. Current status: NOT READY.');
 
 		return m.render();
 	}
