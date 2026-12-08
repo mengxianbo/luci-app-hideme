@@ -54,6 +54,7 @@ api_get() {
 server_post() {
 	local host="$1"
 	local endpoint="$2"
+	local status_mode="${3:-body}"
 	valid_server "$host" || fail "invalid provider hostname"
 	case "$endpoint" in
 		accessToken|connect) ;;
@@ -63,14 +64,26 @@ server_post() {
 	check_curl
 	# JSON request is read from stdin. Response is emitted only to stdout for
 	# a caller to parse; this helper never prints or logs it.
-	"$CURL" --silent --show-error --fail \
-		--proto '=https' --tlsv1.2 \
-		--connect-timeout 10 --max-time 30 \
-		--max-redirs 0 \
-		--cacert "$SERVER_CA" \
-		--header 'Content-Type: application/json' \
-		--request POST --data-binary @- \
-		"https://$host:432/v1.0.0/$endpoint"
+	if [ "$status_mode" = "status" ]; then
+		"$CURL" --silent --show-error \
+			--proto '=https' --tlsv1.2 \
+			--connect-timeout 10 --max-time 30 \
+			--max-redirs 0 \
+			--cacert "$SERVER_CA" \
+			--header 'Content-Type: application/json' \
+			--request POST --data-binary @- \
+			--write-out '\n__HIDEME_HTTP_STATUS__%{http_code}' \
+			"https://$host:432/v1.0.0/$endpoint"
+	else
+		"$CURL" --silent --show-error --fail \
+			--proto '=https' --tlsv1.2 \
+			--connect-timeout 10 --max-time 30 \
+			--max-redirs 0 \
+			--cacert "$SERVER_CA" \
+			--header 'Content-Type: application/json' \
+			--request POST --data-binary @- \
+			"https://$host:432/v1.0.0/$endpoint"
+	fi
 }
 
 case "$1" in
