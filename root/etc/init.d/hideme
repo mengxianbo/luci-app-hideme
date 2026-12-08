@@ -1,0 +1,75 @@
+#!/bin/sh /etc/rc.common
+# Copyright (C) 2026
+# Independent hide.me SOCKS5 service for OpenWrt.
+# This init script deliberately fails closed until the provider and
+# dataplane adapters have passed their implementation gates.
+
+USE_PROCD=1
+START=95
+STOP=10
+
+. /lib/functions.sh
+
+CONFIG="hideme"
+SERVICE="hideme"
+
+load_config() {
+	config_load "$CONFIG"
+	config_get_bool enabled main enabled 0
+	config_get server main server "any.hideservers.net"
+	config_get listen_address main listen_address "127.0.0.1"
+	config_get listen_port main listen_port "44026"
+	config_get routing_table main routing_table "42626"
+	config_get fwmark main fwmark "0x484d"
+	config_get_bool ipv6 main ipv6 1
+}
+
+valid_config() {
+	[ "$listen_address" = "127.0.0.1" ] || {
+		logger -t "$SERVICE" "Refusing non-loopback SOCKS bind address"
+		return 1
+	}
+	[ "$listen_port" = "44026" ] || {
+		logger -t "$SERVICE" "Refusing unexpected SOCKS port"
+		return 1
+	}
+	case "$server" in
+		any.hideservers.net|*.hideservers.net) ;;
+		*) logger -t "$SERVICE" "Invalid hide.me server hostname"; return 1 ;;
+	esac
+	case "$routing_table" in
+		*[!0-9]*|'') return 1 ;;
+	esac
+	[ "$routing_table" -ge 1 ] && [ "$routing_table" -le 252 ] || return 1
+	return 0
+}
+
+start_service() {
+	load_config
+	[ "$enabled" -eq 1 ] || return 0
+	valid_config || return 1
+
+	# Intentionally no fallback to WAN and no partially active SOCKS listener.
+	# The provider/dataplane adapters are added in subsequent commits.
+	if [ ! -x /usr/libexec/hideme/provider-connect ] ||
+	   [ ! -x /usr/libexec/hideme/dataplane-start ] ||
+	   [ ! -x /usr/libexec/hideme/socks-start ]; then
+		logger -t "$SERVICE" "Not started: provider, fail-closed dataplane, and SOCKS adapters are not installed"
+		return 1
+	fi
+
+	# Start is intentionally blocked until the audited adapters implement
+	# an atomic preflight/activate contract.
+	logger -t "$SERVICE" "Not started: dataplane activation contract is not yet certified"
+	return 1
+}
+
+stop_service() {
+	# Only package-owned state may be removed by the final stop implementation.
+	# No global network restart, default-route edit, DNS or DHCP mutation here.
+	return 0
+}
+
+service_triggers() {
+	 procd_add_reload_trigger "hideme"
+}
