@@ -15,6 +15,7 @@ var callLogin = rpc.declare({
 
 function loginErrorMessage(code) {
 	var messages = {
+		backend_unavailable: _('hide.me login: backend privilege check failed.'),
 		missing_credentials: _('Enter your hide.me username and password.'),
 		provider_unavailable: _('hide.me login: provider transport is unavailable.'),
 		invalid_server: _('hide.me login: invalid provider server hostname.'),
