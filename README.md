@@ -1,28 +1,22 @@
 # luci-app-hideme
 
-Independent hide.me VPN manager for OpenWrt 24.10.x (x86_64 target first).
+Independent hide.me VPN manager and loopback SOCKS5 provider for OpenWrt 24.10.x (x86_64 first).
 
-## Confirmed architecture
+## Confirmed user requirements
 
-- hide.me account authentication and dynamic WireGuard configuration are handled by this plugin.
-- A dedicated WireGuard tunnel is used only as the transport for the local proxy.
-- The plugin exposes a local SOCKS5 endpoint at **127.0.0.1:44026** for PassWall.
-- The endpoint must fail closed: when the VPN tunnel or its routing protection is unavailable, SOCKS5 must not relay traffic over the ordinary WAN.
-- hide.me control-plane traffic must bypass PassWall to prevent proxy loops.
-- The plugin must not replace the system default route or change LAN DHCP/DNS settings.
-- Existing PassWall and OpenRung configuration must remain untouched.
+- Support hide.me Free accounts through hide.me's dynamic WireGuard client flow.
+- Expose a local SOCKS5 endpoint at **127.0.0.1:44026** for PassWall.
+- Keep the tunnel and its routing isolated from the router's main default route.
+- Force SOCKS5 relay traffic through the hide.me WireGuard tunnel only.
+- Fail closed when the tunnel or policy-routing protection is unavailable.
+- Keep hide.me control-plane traffic outside PassWall to prevent proxy loops.
+- Do not change LAN DHCP, global DNS, PassWall, OpenRung, or the system default route.
 
-## Development status
+## Verified provider behavior
 
-This repository was empty when development began. This commit establishes the project specification only. It is **not yet a working VPN client or SOCKS5 proxy**.
+hide.me documents that Free accounts can use its dynamic WireGuard implementation through its VPN clients, while static WireGuard configuration files are Premium-only. The official OpenWrt community client obtains an access token, refreshes it when possible, and fetches server locations.
 
-Implementation is staged:
-
-1. Verify hide.me's current official OpenWrt client, free-plan eligibility, authentication flow, terms, and redistribution/licensing requirements.
-2. Implement isolated WireGuard lifecycle and policy routing without changing the main routing table.
-3. Implement a loopback-only SOCKS5 service whose outbound sockets are forced through the tunnel and blocked from WAN fallback.
-4. Add LuCI configuration/status/logging and PassWall usage documentation.
-5. Build and test an OpenWrt 24.10.x IPK, including tunnel-down, reboot, DNS, IPv4/IPv6, and proxy-loop tests.
+**Important:** the upstream OpenWrt protocol implementation installs split-default routes (0.0.0.0/1, 128.0.0.0/1, and IPv6 equivalents). It is therefore not safe to install that protocol unchanged for this project. We will reuse/adapt only the provider authentication and WireGuard configuration flow, then implement a dedicated policy-routing table and a separate SOCKS5 service.
 
 ## Fixed local proxy endpoint
 
@@ -32,16 +26,29 @@ Implementation is staged:
 | Listen address | 127.0.0.1 |
 | Listen port | 44026 |
 
-No public/LAN listener is intended.
+The listener must never bind to LAN or WAN addresses.
 
-## Safety and compatibility constraints
+## Development status
 
-- Never write credentials, access tokens, private keys, or full authorization responses to logs.
-- Do not silently fall back to WAN if the VPN is unavailable.
-- Do not modify PassWall, OpenRung, dnsmasq, DHCP, or the system default route.
-- Do not claim free-plan support until the official authentication and server-allocation flow has been verified against current hide.me behavior.
-- Do not bundle or redistribute hide.me proprietary components without confirming their license permits it.
+The repository was empty when development began. Initial project metadata and architecture specifications have been committed. This is **not yet a working VPN client or SOCKS5 proxy**, and no installable IPK is available yet.
+
+### Implementation stages
+
+1. Audit upstream hide.me OpenWrt and Linux client flows, Free-plan behavior, API/TLS requirements, and license obligations.
+2. Adapt dynamic authentication and server allocation without importing upstream default-route behavior.
+3. Implement isolated WireGuard lifecycle, policy routing, and firewall fail-closed protections.
+4. Implement the loopback-only SOCKS5 service and bind its outbound sockets to the tunnel routing policy.
+5. Add LuCI configuration, status, server selection, reconnect, and safe logs.
+6. Build and test OpenWrt 24.10.x IPK, including tunnel-down, reboot, DNS, IPv4/IPv6, WAN-leak, and PassWall-loop tests.
+
+## Security constraints
+
+- Never log passwords, access tokens, private keys, or full authorization responses.
+- Do not silently fall back to WAN.
+- Do not alter the main default route or global DNS/DHCP settings.
+- Scope every firewall/routing rule to this package and remove only package-owned rules.
+- Do not redistribute provider assets outside the permissions of their license.
 
 ## Target
 
-OpenWrt 24.10.x, LuCI (ucode), x86_64 initially. Other architectures are out of scope until requested.
+OpenWrt 24.10.x, LuCI (ucode), x86_64 initially.
