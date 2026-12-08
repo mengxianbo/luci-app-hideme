@@ -1,6 +1,6 @@
 # Runtime compatibility: physical, QEMU/KVM, and PVE LXC
 
-The LuCI application is architecture-independent. It does not bundle a kernel-specific `.ko` file. WireGuard is prepared at runtime according to the detected execution environment and the package metadata available from the device's configured OpenWrt feeds.
+The LuCI application is architecture-independent. It does not bundle a kernel-specific `.ko` file. The package declares `wireguard-tools` as an installation dependency, so the `wg` userspace utility is installed with the plugin. The runtime preparation helper verifies it and can repair a missing installation from configured OpenWrt feeds. Kernel support is prepared separately according to the detected execution environment.
 
 ## Supported execution models
 
@@ -12,7 +12,7 @@ The LuCI application is architecture-independent. It does not bundle a kernel-sp
 
 ## Automatic preparation
 
-`/usr/libexec/hideme/platform-check` detects LXC, QEMU/KVM, or physical/unknown execution. It invokes `wireguard-prepare`, then independently checks for the `wg` command and performs a real temporary WireGuard interface create/delete test.
+`/usr/libexec/hideme/platform-check` detects LXC, QEMU/KVM, or physical/unknown execution. It requires and invokes `wireguard-prepare` (it never silently skips this step), then independently checks for the `wg` command and performs a real temporary WireGuard interface create/delete test.
 
 For physical and QEMU/KVM environments:
 
