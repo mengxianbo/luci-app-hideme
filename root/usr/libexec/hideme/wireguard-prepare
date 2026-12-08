@@ -31,6 +31,7 @@ probe_wireguard() {
 
 install_tools() {
   command -v wg >/dev/null 2>&1 && return 0
+  "$OPKG" update || fail "package-index-update-failed"
   echo "action=install-wireguard-tools"
   "$OPKG" install wireguard-tools || fail "wireguard-tools-install-failed"
   command -v wg >/dev/null 2>&1 || fail "wg-tool-still-missing"
