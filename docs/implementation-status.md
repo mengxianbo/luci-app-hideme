@@ -31,3 +31,10 @@ A first provider transport primitive is now installed at `/usr/libexec/hideme/pr
 - Missing CA material, unsupported curl pinning, hostname validation failures, and TLS errors are fatal. There is no unpinned fallback.
 
 This is only a transport primitive. It does not yet implement credential prompting/storage, token parsing/refresh, dynamic WireGuard response validation, tunnel activation, or SOCKS5. The init service remains intentionally blocked and the package is not yet ready for use.
+
+
+## Interactive account login added
+
+The package now includes an interactive login helper at /usr/libexec/hideme/login. It reads username/password from the controlling TTY, sends the audited JSON request, accepts only the upstream-observed JSON string token response, and stores only the access token under /etc/hideme/ with root-only permissions. Passwords are not saved in UCI or files.
+
+This is a login-only unit. Token refresh, connect-response parsing, WireGuard setup, dataplane isolation, and SOCKS5 remain unimplemented. The init service remains intentionally blocked; no live provider authentication or device test is claimed.
