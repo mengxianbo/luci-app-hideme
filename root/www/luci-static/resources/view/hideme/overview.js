@@ -30,12 +30,16 @@ return view.extend({
 		username = auth.option(form.Value, '_account_username', _('hide.me username'));
 		username.rmempty = false;
 		username.maxlength = 256;
+		username.cfgvalue = function() { return ''; };
+		username.write = function() {};
 		username.description = _('Used only for authentication. It is not saved in router configuration.');
 
 		password = auth.option(form.Value, '_account_password', _('hide.me password'));
 		password.password = true;
 		password.rmempty = false;
 		password.maxlength = 1024;
+		password.cfgvalue = function() { return ''; };
+		password.write = function() {};
 		password.description = _('Password is submitted only when you click Login. It is not saved in UCI or displayed after submission.');
 
 		loginButton = auth.option(form.Button, '_account_login', _('Login'));
@@ -44,6 +48,10 @@ return view.extend({
 		loginButton.onclick = function(ev, section_id) {
 			var user = username.formvalue(section_id);
 			var pass = password.formvalue(section_id);
+			if (window.location.protocol !== 'https:') {
+				ui.addNotification(null, E(_('For account security, open LuCI over HTTPS before submitting credentials.')), 'warning');
+				return;
+			}
 			if (!user || !pass) {
 				ui.addNotification(null, E(_('Enter your hide.me username and password.')), 'warning');
 				return;
