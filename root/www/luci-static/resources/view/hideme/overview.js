@@ -41,87 +41,101 @@ function loginErrorMessage(code) {
 	return messages[code] || _('hide.me login failed. Check the LuCI RPC service and system log.');
 }
 
-function statusValue(value) {
-	return value ? _('正常') : _('未就绪');
+function platformLabel(value) {
+	var labels = {
+		'qemu-kvm': _('QEMU/KVM 虚拟机'),
+		'pve-lxc-or-lxc': _('PVE LXC 容器'),
+		'physical-or-unknown': _('物理机或未识别环境')
+	};
+	return labels[value] || value || _('读取失败');
 }
 
 function statusPanel(data) {
 	var rows = [
-		[ _('运行平台'), data && data.platform || _('读取失败') ],
+		[ _('运行平台'), platformLabel(data && data.platform) ],
+		[ _('内核版本'), data && data.kernel || _('未知') ],
 		[ _('hide.me 账户'), data && data.logged_in ? _('已登录') : _('未登录') ],
 		[ _('WireGuard 工具'), data && data.wireguard_tools ? _('已安装') : _('未安装') ],
-		[ _('内核隧道能力'), _('请运行环境检测') ],
-		[ _('SOCKS5 地址'), '127.0.0.1:44026' ],
+		[ _('内核隧道能力'), data && data.wireguard_kernel_capability || _('请运行环境检测') ],
+		[ _('固定 SOCKS5 地址'), '127.0.0.1:44026' ],
 		[ _('VPN 服务'), data && data.service_ready ? _('已就绪') : _('尚未就绪') ]
 	];
-	var table = E('table', { 'class': 'table' }, [
-		E('tbody', {}, rows.map(function(row) {
-			return E('tr', {}, [
-				E('td', { 'style': 'width: 35%; font-weight: bold' }, [ row[0] ]),
-				E('td', {}, [ row[1] ])
-			]);
-		}))
-	]);
-	var note = E('p', { 'class': 'alert-message warning' }, [
-		_('当前版本正在完善 VPN 数据通道和防泄漏保护。完成验证前不会启动代理，也不会回落到普通 WAN。')
-	]);
-	var refresh = E('button', {
-		'class': 'btn cbi-button',
-		'click': function() {
-			refresh.disabled = true;
-			callStatus().then(function(next) {
-				ui.showModal(_('运行状态'), [ statusPanelContent(next), E('div', { 'class': 'right' }, [
-					E('button', { 'class': 'btn', 'click': function() { ui.hideModal(); } }, [ _('关闭') ])
-				]) ]);
-			}).catch(function() {
-				ui.addNotification(null, E(_('读取状态失败，请刷新页面重试。')), 'error');
-			}).finally(function() { refresh.disabled = false; });
-		}
-	}, [ _('刷新状态') ]);
-	var check = E('button', {
-		'class': 'btn cbi-button cbi-button-action',
-		'click': function() {
-			check.disabled = true;
-			check.textContent = _('正在检测和准备…');
-			ui.showModal(_('WireGuard 环境检测'), [
-				E('p', {}, [ _('正在识别运行环境、检查并自动准备 WireGuard 组件。此过程可能需要下载软件包，请稍候。') ])
-			]);
-			callCheck().then(function(result) {
-				ui.hideModal();
-				var lines = [
-					_('检测结果：') + (result && result.ok ? _('通过') : _('未通过')),
-					_('运行平台：') + (result.platform || _('未知')),
-					_('内核来源：') + (result.kernel_provider || _('未知')),
-					_('内核版本：') + (result.kernel || _('未知')),
-					_('WireGuard 工具：') + (result.wireguard_tools || _('未知')),
-					_('内核隧道能力：') + (result.wireguard_kernel_capability || _('未知'))
-				];
-				ui.showModal(_('WireGuard 检测报告'), [
-					E('ul', {}, lines.map(function(line) { return E('li', {}, [ line ]); })),
-					E('p', { 'class': result && result.ok ? 'alert-message success' : 'alert-message warning' }, [
-						result && result.ok ? _('WireGuard 环境检测通过。') : _('检测未通过，VPN 服务将保持关闭，不会使用 WAN 作为备用出口。')
-					]),
-					E('div', { 'class': 'right' }, [
-						E('button', { 'class': 'btn', 'click': function() { ui.hideModal(); } }, [ _('关闭') ])
-					])
-				]);
-			}).catch(function() {
-				ui.hideModal();
-				ui.addNotification(null, E(_('环境检测请求失败，请检查 LuCI RPC 服务。')), 'error');
-			}).finally(function() {
-				check.disabled = false;
-				check.textContent = _('自动检测并准备 WireGuard');
-			});
-		}
-	}, [ _('自动检测并准备 WireGuard') ]);
-	return E('div', { 'class': 'cbi-section' }, [
+	var panel = E('div', { 'class': 'cbi-section' }, [
 		E('h3', {}, [ _('运行状态') ]),
-		table,
-		note,
-		E('div', { 'class': 'right' }, [ refresh, ' ', check ])
+		E('table', { 'class': 'table' }, [
+			E('tbody', {}, rows.map(function(row) {
+				return E('tr', {}, [
+					E('td', { 'style': 'width: 35%; font-weight: bold' }, [ row[0] ]),
+					E('td', {}, [ row[1] ])
+				]);
+			}))
+		]),
+		E('p', { 'class': 'alert-message warning' }, [
+			_('当前版本正在完善 VPN 数据通道和防泄漏保护。完成验证前不会启动代理，也不会回落到普通 WAN。')
+		]),
+		E('div', { 'class': 'right' }, [
+			E('button', {
+				'class': 'btn cbi-button',
+				'click': function(ev) {
+					var button = ev.currentTarget;
+					button.disabled = true;
+					callStatus().then(function(next) {
+						var updated = statusPanel(next);
+						if (panel.parentNode)
+							panel.parentNode.replaceChild(updated, panel);
+					}).catch(function() {
+						ui.addNotification(null, E(_('读取状态失败，请刷新页面重试。')), 'error');
+					}).finally(function() { button.disabled = false; });
+				}
+			}, [ _('刷新状态') ]),
+			' ',
+			E('button', {
+				'class': 'btn cbi-button cbi-button-action',
+				'click': function(ev) {
+					var button = ev.currentTarget;
+					button.disabled = true;
+					button.textContent = _('正在检测和准备…');
+					ui.showModal(_('WireGuard 环境检测'), [
+						E('p', {}, [ _('正在识别运行环境、检查并自动准备 WireGuard 组件。此过程可能需要下载软件包，请稍候。') ])
+					]);
+					callCheck().then(function(result) {
+						ui.hideModal();
+						var lines = [
+							_('检测结果：') + (result && result.ok ? _('通过') : _('未通过')),
+							_('运行平台：') + platformLabel(result.platform),
+							_('内核来源：') + (result.kernel_provider || _('未知')),
+							_('内核版本：') + (result.kernel || _('未知')),
+							_('WireGuard 工具：') + (result.wireguard_tools || _('未知')),
+							_('内核隧道能力：') + (result.wireguard_kernel_capability || _('未知'))
+						];
+						ui.showModal(_('WireGuard 检测报告'), [
+							E('ul', {}, lines.map(function(line) { return E('li', {}, [ line ]); })),
+							E('p', { 'class': result && result.ok ? 'alert-message success' : 'alert-message warning' }, [
+								result && result.ok ? _('WireGuard 环境检测通过。') : _('检测未通过，VPN 服务将保持关闭，不会使用 WAN 作为备用出口。')
+							]),
+							E('div', { 'class': 'right' }, [
+								E('button', { 'class': 'btn', 'click': function() { ui.hideModal(); } }, [ _('关闭') ])
+							])
+						]);
+						callStatus().then(function(next) {
+							next.wireguard_kernel_capability = result.wireguard_kernel_capability || _('未知');
+							var updated = statusPanel(next);
+							if (panel.parentNode)
+								panel.parentNode.replaceChild(updated, panel);
+						});
+					}).catch(function() {
+						ui.hideModal();
+						ui.addNotification(null, E(_('环境检测请求失败，请检查 LuCI RPC 服务。')), 'error');
+					}).finally(function() {
+						button.disabled = false;
+						button.textContent = _('自动检测并准备 WireGuard');
+					});
+				}
+			}, [ _('自动检测并准备 WireGuard') ])
+		])
 	]);
+	return panel;
 }
-
 function statusPanelContent(data) {
 	return E('div', {}, [
 		E('p', {}, [ _('运行平台：') + (data.platform || _('未知')) ]),
