@@ -9,12 +9,12 @@
     "write": {
       "uci": [
         "hideme"
-      ]
-    },
-    "ubus": {
-      "hideme": [
-        "login"
-      ]
+      ],
+      "ubus": {
+        "hideme": [
+          "login"
+        ]
+      }
     }
   }
 }
