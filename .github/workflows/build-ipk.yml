@@ -98,6 +98,29 @@ jobs:
           find bin/packages -type f -name 'luci-app-hideme_*.ipk' -exec cp -v {} "${GITHUB_WORKSPACE}/dist/" \;
           sha256sum "${GITHUB_WORKSPACE}"/dist/*.ipk | tee "${GITHUB_WORKSPACE}/dist/SHA256SUMS"
 
+          # Verify executable bits in the final IPK payload, not only the staging tree.
+          IPK="$(find "${GITHUB_WORKSPACE}/dist" -type f -name 'luci-app-hideme_*.ipk' -print -quit)"
+          ar p "$IPK" data.tar.gz > "${RUNNER_TEMP}/hideme-data.tar.gz"
+          python3 - "${RUNNER_TEMP}/hideme-data.tar.gz" <<'PY'
+          import sys, tarfile
+          required = {
+              './etc/init.d/hideme',
+              './usr/libexec/rpcd/hideme',
+              './usr/libexec/hideme/provider-api',
+              './usr/libexec/hideme/login',
+              './usr/libexec/hideme/platform-check',
+          }
+          with tarfile.open(sys.argv[1], 'r:gz') as archive:
+              members = {m.name: m for m in archive.getmembers()}
+          missing = required - members.keys()
+          if missing:
+              raise SystemExit('Missing executable payload files: ' + ', '.join(sorted(missing)))
+          bad = [name for name in sorted(required) if not (members[name].mode & 0o111)]
+          if bad:
+              raise SystemExit('Files missing executable bits in IPK: ' + ', '.join(bad))
+          print('Verified executable modes in final IPK:', ', '.join(sorted(required)))
+          PY
+
       - name: Upload installable IPK
         uses: actions/upload-artifact@v4
         with:
