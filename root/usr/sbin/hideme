@@ -4,6 +4,9 @@ set -eu
 
 CMD="${1:-status}"
 case "$CMD" in
+	login)
+		exec /usr/libexec/hideme/login
+		;;
 	status)
 		if ubus -S call service list '{"name":"hideme"}' >/dev/null 2>&1; then
 			ubus -S call service list '{"name":"hideme"}'
