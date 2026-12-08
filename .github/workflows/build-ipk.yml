@@ -63,6 +63,11 @@ jobs:
           mkdir -p feeds/luci/applications/luci-app-hideme
           rsync -a --delete "${GITHUB_WORKSPACE}/" feeds/luci/applications/luci-app-hideme/ \
             --exclude '.git' --exclude '.github'
+
+          # The first feed update ran before the local package was copied.
+          # Rebuild the LuCI index without updating/replacing the upstream feed.
+          ./scripts/feeds update -i luci
+          grep -q 'luci-app-hideme' feeds/luci.index
           ./scripts/feeds install -p luci luci-app-hideme
 
           PKG_DIR=package/feeds/luci/luci-app-hideme
