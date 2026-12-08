@@ -1,6 +1,8 @@
 #!/bin/sh
 # Interactive hide.me login. Stores only the access token, never the password.
 set -eu
+restore_tty() { stty echo </dev/tty 2>/dev/null || true; }
+trap restore_tty EXIT HUP INT TERM
 API=/usr/libexec/hideme/provider-api
 TOKEN_DIR=/etc/hideme
 TOKEN_FILE="$TOKEN_DIR/access-token"
@@ -44,7 +46,7 @@ umask 077
 mkdir -p "$TOKEN_DIR"
 chmod 700 "$TOKEN_DIR"
 tmp="$(mktemp "$TOKEN_DIR/.access-token.XXXXXX")" || fail "cannot create protected token file"
-cleanup() { rm -f "$tmp"; }
+cleanup() { stty echo </dev/tty 2>/dev/null || true; rm -f "$tmp"; }
 trap cleanup EXIT HUP INT TERM
 chmod 600 "$tmp"
 printf '%s' "$token" >"$tmp"
