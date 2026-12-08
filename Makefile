@@ -19,6 +19,8 @@ define Package/luci-app-hideme/install
 	$(INSTALL_BIN) ./root/usr/sbin/hideme $(1)/usr/sbin/hideme
 	$(INSTALL_DIR) $(1)/usr/libexec/hideme
 	$(INSTALL_BIN) ./root/usr/libexec/hideme/provider-api $(1)/usr/libexec/hideme/provider-api
+	$(INSTALL_DIR) $(1)/etc/ssl/certs
+	$(INSTALL_DATA) ./root/etc/ssl/certs/hideme-root-ca.pem $(1)/etc/ssl/certs/hideme-root-ca.pem
 	$(INSTALL_DIR) $(1)/usr/share/rpcd/acl.d
 	$(INSTALL_DATA) ./root/usr/share/rpcd/acl.d/luci-app-hideme.json $(1)/usr/share/rpcd/acl.d/luci-app-hideme.json
 	$(INSTALL_DIR) $(1)/usr/share/luci/menu.d
