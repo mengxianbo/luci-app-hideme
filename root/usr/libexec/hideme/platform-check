@@ -49,6 +49,13 @@ else
 	KERNEL_PROVIDER="local"
 fi
 
+# On local kernels, attempt installation only from configured OpenWrt feeds.
+# opkg enforces the exact kernel package dependency; LXC must use host support.
+if [ -x /usr/libexec/hideme/wireguard-prepare ]; then
+  /usr/libexec/hideme/wireguard-prepare "$PLATFORM" || PREPARE_STATUS=$?
+  WG="$(command -v wg 2>/dev/null || true)"
+fi
+
 if [ -n "$WG" ]; then WG_TOOLS="available"; else WG_TOOLS="missing"; fi
 if probe_wireguard; then WG_KERNEL="available"; else WG_KERNEL="unavailable"; fi
 
@@ -58,7 +65,7 @@ printf 'kernel=%s\n' "$KERNEL"
 printf 'wireguard_tools=%s\n' "$WG_TOOLS"
 printf 'wireguard_kernel_capability=%s\n' "$WG_KERNEL"
 
-if [ "$WG_TOOLS" != "available" ] || [ "$WG_KERNEL" != "available" ]; then
+if [ "${PREPARE_STATUS:-0}" -ne 0 ] || [ "$WG_TOOLS" != "available" ] || [ "$WG_KERNEL" != "available" ]; then
 	exit 1
 fi
 exit 0
