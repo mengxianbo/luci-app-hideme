@@ -1,37 +1,41 @@
 # Runtime compatibility: physical, QEMU/KVM, and PVE LXC
 
-The LuCI application package is architecture-independent and must not hard-depend on a kernel module. Kernel modules are tied to the exact OpenWrt kernel build/ABI, not merely to the Linux version string. Therefore the application IPK does not install or force-install `kmod-wireguard`.
+The LuCI application is architecture-independent. It does not bundle a kernel-specific `.ko` file. WireGuard is prepared at runtime according to the detected execution environment and the package metadata available from the device's configured OpenWrt feeds.
 
 ## Supported execution models
 
-| Environment | WireGuard kernel provider | Required runtime conditions |
+| Environment | Kernel provider | Preparation behavior |
 | --- | --- | --- |
-| Physical OpenWrt x86_64 | The physical machine's running OpenWrt kernel | Matching `kmod-wireguard` is built/installed for this exact firmware kernel; `wg` userspace tool exists; interface creation succeeds |
-| PVE QEMU/KVM VM | The VM's own guest OpenWrt kernel | Matching guest-kernel `kmod-wireguard`; `wg` exists; guest can create a WireGuard interface |
-| PVE LXC | The PVE host kernel, shared with the container | Host has WireGuard support loaded/available; container has the required network-admin capability in its network namespace; `wg` userspace tool exists in the container; interface creation succeeds |
+| Physical OpenWrt | The running local OpenWrt kernel | Read the installed `kernel` package version, require the candidate `kmod-wireguard` metadata to declare the exact same kernel dependency, then let opkg enforce dependencies again during installation |
+| QEMU/KVM | The VM's own guest OpenWrt kernel | Same exact ABI check against the guest's installed kernel package; never borrow a module from the hypervisor |
+| PVE LXC | The PVE host kernel shared with the container | Never install or load a kernel module inside the container; install only `wireguard-tools`, then test whether the host kernel and container capabilities permit interface creation |
 
-## Package dependency policy
+## Automatic preparation
 
-The LuCI application package depends only on architecture-independent application/runtime libraries. It intentionally does not declare `kmod-wireguard` or `wireguard-tools` as hard dependencies:
+`/usr/libexec/hideme/platform-check` detects LXC, QEMU/KVM, or physical/unknown execution. It invokes `wireguard-prepare`, then independently checks for the `wg` command and performs a real temporary WireGuard interface create/delete test.
 
-- On QEMU/KVM and physical OpenWrt, the new `wireguard-prepare` helper first checks the current runtime, then may run `opkg update` and request `kmod-wireguard` plus `wireguard-tools` from the device's configured feeds. OpenWrt's package dependency resolver must match the installed kernel ABI; if no exact match is available, installation is rejected and the service remains stopped. It never uses `--force-depends` or downloads a module by kernel version alone.
-- An LXC container must not install or load a guest-style `kmod-wireguard`. The helper detects LXC and skips kernel package installation entirely. The PVE host provides the kernel implementation. The container still needs a `wg` userspace utility installed by an LXC-safe package; that package is not yet supplied by this repository.
-- Removing a package dependency is not proof of runtime support. The service must refuse activation unless both `wg` and a real WireGuard interface-create/delete probe succeed.
+For physical and QEMU/KVM environments:
 
-## Runtime capability probe
+1. If a WireGuard interface can already be created, retain the working kernel support and install only missing userspace tools.
+2. Otherwise, read the installed OpenWrt `kernel` package version.
+3. Refresh the configured package indexes and inspect the `kmod-wireguard` candidate's explicit `Depends: kernel (= ...)` metadata.
+4. Require an exact string match with the installed kernel package version. Missing metadata or any mismatch is a hard failure.
+5. Install `kmod-wireguard` and `wireguard-tools` through opkg without force flags. The package manager performs its own dependency validation.
+6. Load the module when `modprobe` is available and repeat the real interface probe.
 
-`/usr/libexec/hideme/platform-check` reports the detected execution model, kernel version, presence of `wg`, and whether the current namespace can create a WireGuard interface. The probe creates a uniquely named temporary interface and immediately deletes it. It does not change routes, firewall, DNS, DHCP, PassWall, or OpenRung.
+For LXC, the helper never requests `kmod-wireguard`, never invokes `modprobe`, and never attempts to install a guest kernel module. It installs only `wireguard-tools`; the host must provide WireGuard and the container must have sufficient network namespace capabilities.
 
-Before the capability probe, `platform-check` invokes `wireguard-prepare`. On QEMU/KVM and physical OpenWrt, this helper can install the matching module and tools from configured feeds and try `modprobe wireguard`; package-manager kernel ABI checks are authoritative. In LXC it never invokes `opkg` for kernel modules or `modprobe`. The subsequent create/delete probe remains decisive.
+## Fail-closed guarantees
 
-## Fail-closed requirements
+- No bundled module tied to one device, kernel version, or ABI.
+- No ABI inference from `uname -r` alone.
+- No `--force-depends`, `--force-overwrite`, manual module insertion, or fallback to a different kernel package.
+- If the candidate's kernel dependency cannot be read or does not exactly match, installation stops.
+- If the `wg` utility is missing or the real interface create/delete probe fails, service startup stops.
+- No SOCKS5 listener or VPN dataplane may be activated unless the complete routing and kill-switch checks also pass.
+- A missing host module or insufficient container capabilities in LXC is a hard failure.
+- The helper does not change default routes, DNS, DHCP, PassWall, or OpenRung.
 
-- No `--force-depends`, `--force-overwrite`, or ABI bypass for kernel modules.
-- Never download a random `kmod-wireguard` based only on `uname -r`; the kernel package ABI/hash must match exactly.
-- Do not open the SOCKS5 listener unless the WireGuard kernel capability, userspace tools, policy-routing rules, kill switch, and tunnel health have all been validated.
-- On LXC, a missing host module or missing container network capability is a hard error. Do not silently fall back to ordinary WAN.
-- The fixed SOCKS5 endpoint remains `127.0.0.1:44026`; the main default route and global DNS/DHCP remain untouched.
+## Implementation boundary
 
-## Current implementation boundary
-
-This compatibility layer removes kernel-specific dependencies from the LuCI control-plane IPK and adds guarded automatic preparation for local kernels. It does **not** yet provide the LXC-safe `wg` package or complete provider/dataplane/SOCKS activation. Automatic installation only works when the device's configured feeds actually contain packages compatible with its exact installed kernel ABI. Until those units and end-to-end leak tests are implemented, the init service remains deliberately fail-closed and this build must not be described as a working VPN client.
+This layer prepares and verifies WireGuard prerequisites. It does not by itself certify the VPN dataplane, policy routing, kill switch, or SOCKS5 service. Those components must pass their own checks before activation; the current init service remains fail-closed until the complete activation contract is implemented and tested.
