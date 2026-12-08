@@ -1,74 +1,84 @@
 #!/bin/sh
-# Runtime capability detector for hide.me WireGuard across bare metal,
-# QEMU/KVM guests, and Proxmox/LXC containers.
-# This performs a temporary, uniquely named interface create/delete probe.
+# Detect platform, prepare the correct kernel provider, and prove WG works.
 set -u
 
 IP="$(command -v ip 2>/dev/null || true)"
 WG="$(command -v wg 2>/dev/null || true)"
 KERNEL="$(uname -r 2>/dev/null || echo unknown)"
+PREP_LOG="/var/run/hideme/platform-prepare.$$.log"
+mkdir -p /var/run/hideme
+
+cleanup() { rm -f "$PREP_LOG"; }
+trap cleanup EXIT HUP INT TERM
 
 is_lxc() {
-	grep -Eqi 'lxc|lxcfs|/var/lib/lxc' /proc/1/cgroup /proc/1/mountinfo 2>/dev/null && return 0
-	if [ -r /proc/1/environ ]; then
-		tr '\000' '\n' </proc/1/environ 2>/dev/null | grep -Eqi '^container=lxc$' && return 0
-	fi
-	return 1
+  grep -Eqi 'lxc|lxcfs|/var/lib/lxc' /proc/1/cgroup /proc/1/mountinfo 2>/dev/null && return 0
+  if [ -r /proc/1/environ ]; then
+    tr '\000' '\n' </proc/1/environ 2>/dev/null | grep -Eqi '^container=lxc$' && return 0
+  fi
+  return 1
 }
 
 is_qemu_kvm() {
-	for f in /sys/class/dmi/id/sys_vendor /sys/class/dmi/id/product_name /sys/class/dmi/id/board_name; do
-		[ -r "$f" ] || continue
-		grep -Eqi 'QEMU|KVM|Standard PC.*QEMU' "$f" && return 0
-	done
-	return 1
+  for f in /sys/class/dmi/id/sys_vendor /sys/class/dmi/id/product_name /sys/class/dmi/id/board_name; do
+    [ -r "$f" ] || continue
+    grep -Eqi 'QEMU|KVM|Standard PC.*QEMU' "$f" && return 0
+  done
+  return 1
 }
 
 probe_wireguard() {
-	[ -n "$IP" ] || return 1
-	# Linux interface names are limited to 15 bytes. The PID makes collisions
-	# unlikely; never delete an interface that existed before this probe.
-	name="hmprobe$$"
-	[ "${#name}" -le 15 ] || name="hmp$$"
-	"$IP" link show dev "$name" >/dev/null 2>&1 && return 1
-	if "$IP" link add dev "$name" type wireguard >/dev/null 2>&1; then
-		"$IP" link delete dev "$name" >/dev/null 2>&1 || return 1
-		return 0
-	fi
-	return 1
+  [ -n "$IP" ] || return 1
+  name="hmprobe$$"
+  [ "${#name}" -le 15 ] || name="hmp$$"
+  "$IP" link show dev "$name" >/dev/null 2>&1 && return 1
+  "$IP" link add dev "$name" type wireguard >/dev/null 2>&1 || return 1
+  "$IP" link delete dev "$name" >/dev/null 2>&1 || return 1
+  return 0
 }
 
 if is_lxc; then
-	PLATFORM="pve-lxc-or-lxc"
-	KERNEL_PROVIDER="host"
+  PLATFORM="pve-lxc-or-lxc"
+  KERNEL_PROVIDER="host"
 elif is_qemu_kvm; then
-	PLATFORM="qemu-kvm"
-	KERNEL_PROVIDER="guest"
+  PLATFORM="qemu-kvm"
+  KERNEL_PROVIDER="guest"
 else
-	PLATFORM="physical-or-unknown"
-	KERNEL_PROVIDER="local"
+  PLATFORM="physical-or-unknown"
+  KERNEL_PROVIDER="local"
 fi
 
-# The preparation helper is mandatory: never silently skip package setup.
-# It installs/checks userspace tools and applies the platform-specific kernel
-# policy (strict local ABI match, or host-provided support in LXC).
+PREPARE_STATUS=0
 if [ ! -x /usr/libexec/hideme/wireguard-prepare ]; then
-  echo "error=wireguard-prepare-helper-missing" >&2
-  exit 1
+  echo "error=wireguard-prepare-helper-missing" >"$PREP_LOG"
+  PREPARE_STATUS=1
+else
+  /usr/libexec/hideme/wireguard-prepare "$PLATFORM" >"$PREP_LOG" 2>&1 || PREPARE_STATUS=$?
 fi
-/usr/libexec/hideme/wireguard-prepare "$PLATFORM" || PREPARE_STATUS=$?
-WG="$(command -v wg 2>/dev/null || true)"
 
+WG="$(command -v wg 2>/dev/null || true)"
 if [ -n "$WG" ]; then WG_TOOLS="available"; else WG_TOOLS="missing"; fi
-if probe_wireguard; then WG_KERNEL="available"; else WG_KERNEL="unavailable"; fi
+if [ "$PREPARE_STATUS" -eq 0 ] && probe_wireguard; then
+  WG_KERNEL="available"
+else
+  WG_KERNEL="unavailable"
+fi
 
 printf 'platform=%s\n' "$PLATFORM"
 printf 'kernel_provider=%s\n' "$KERNEL_PROVIDER"
 printf 'kernel=%s\n' "$KERNEL"
+printf 'kernel_release=%s\n' "$KERNEL"
 printf 'wireguard_tools=%s\n' "$WG_TOOLS"
 printf 'wireguard_kernel_capability=%s\n' "$WG_KERNEL"
+# Forward structured diagnostics for LuCI; redact no secrets because this
+# helper never handles provider credentials.
+while IFS= read -r line; do
+  case "$line" in
+    *=*) printf '%s\n' "$line" ;;
+  esac
+done <"$PREP_LOG"
 
-if [ "${PREPARE_STATUS:-0}" -ne 0 ] || [ "$WG_TOOLS" != "available" ] || [ "$WG_KERNEL" != "available" ]; then
-	exit 1
+if [ "$PREPARE_STATUS" -ne 0 ] || [ "$WG_TOOLS" != "available" ] || [ "$WG_KERNEL" != "available" ]; then
+  exit 1
 fi
 exit 0
