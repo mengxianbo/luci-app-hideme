@@ -26,17 +26,7 @@ return view.extend({
 		o.default = 'any.hideservers.net';
 		o.rmempty = false;
 		o.datatype = 'hostname';
-		o.description = _('Provider server hostname. Only hide.me hideservers.net hostnames are accepted by the service.');
-
-		s = m.section(form.TypedSection, 'status', _('Connection status'));
-		s.anonymous = true;
-		s.addremove = false;
-		s.render = function() {
-			return E('div', { 'class': 'alert-message warning' }, [
-				E('p', _('Not ready: dynamic authentication, isolated WireGuard routing, firewall kill switch, and SOCKS5 adapters are still under development.')),
-				E('p', _('Fixed local SOCKS5 endpoint for PassWall: 127.0.0.1:44026'))
-			]);
-		};
+		o.description = _('Provider server hostname. Only hide.me hideservers.net hostnames are accepted. Fixed PassWall SOCKS5 endpoint: 127.0.0.1:44026. Current status: NOT READY; dynamic authentication, isolated WireGuard routing, firewall kill switch, and SOCKS5 adapters are not yet certified.');
 
 		return m.render();
 	}
