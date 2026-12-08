@@ -61,3 +61,28 @@ The rpcd executable-plugin protocol was checked against the OpenWrt rpcd impleme
 The old `root/usr/sbin/hideme` terminal-oriented CLI source has been deleted and is no longer part of the package. A repository search for `/dev/tty` and `stty -echo` returned no matches. Shell scripts remain only as internal OpenWrt service/RPC backend components; users do not need a shell or terminal to operate the plugin.
 
 Still not device-certified: rpcd discovery and ACL behavior, browser-to-ubus login, provider credentials, and all VPN dataplane functions require an actual OpenWrt 24.10.8 test system.
+
+
+## Dynamic WireGuard negotiation adapter (implementation in progress)
+
+A first dynamic connection adapter is now present at `/usr/libexec/hideme/provider-connect`:
+
+- Generates a fresh WireGuard private/public key pair locally; only the public key is sent to hide.me.
+- Sends the audited `connect` request using the stored access token.
+- Handles one HTTP 401 token-refresh attempt, stores only the replacement access token atomically with mode 0600, and retries the same connect request once.
+- Parses and validates the documented peer keys, endpoint, assigned IPv4/IPv6 addresses, DNS addresses, port, keepalive and session-token presence.
+- Writes a root-only WireGuard config under `/var/run/hideme/wireguard.conf` and returns only non-secret metadata.
+- Does not apply the WireGuard config, install routes, change DNS, start SOCKS, or activate any VPN traffic.
+
+The provider transport now has an explicit status-returning request mode so HTTP 401 can be distinguished from TLS/transport errors. The existing login request path remains body-only.
+
+**Not yet certified:** the adapter has not been exercised against a live hide.me account or a real provider response on the target firmware. Its generated configuration must not be applied until the independent endpoint-bypass route, policy-routing table, nftables kill switch, and atomic SOCKS activation are implemented and tested. The init service remains fail-closed.
+
+## Remaining blocking work
+
+1. Verify provider server discovery and the live response schema against a real account, without logging any credentials, tokens, private keys, preshared keys or response bodies.
+2. Implement control-plane WAN bypass for hide.me API and WireGuard endpoint traffic without changing the main default route or PassWall/OpenRung configuration.
+3. Implement a dedicated WireGuard interface and isolated IPv4/IPv6 policy routing with terminal unreachable rules.
+4. Implement an nftables kill switch that is installed before the tunnel/SOCKS service and remains effective through firewall reloads, daemon restarts and tunnel loss.
+5. Integrate a reproducibly packaged SOCKS5 engine with dedicated routing mark; test TCP CONNECT and UDP ASSOCIATE separately.
+6. Implement atomic start/stop and test WAN leak behavior on physical, QEMU/KVM and PVE LXC hosts.
