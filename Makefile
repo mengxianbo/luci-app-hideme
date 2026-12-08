@@ -19,4 +19,8 @@ define Package/luci-app-hideme/install
 	$(INSTALL_BIN) ./root/usr/sbin/hideme $(1)/usr/sbin/hideme
 	$(INSTALL_DIR) $(1)/usr/share/rpcd/acl.d
 	$(INSTALL_DATA) ./root/usr/share/rpcd/acl.d/luci-app-hideme.json $(1)/usr/share/rpcd/acl.d/luci-app-hideme.json
+	$(INSTALL_DIR) $(1)/usr/share/luci/menu.d
+	$(INSTALL_DATA) ./root/usr/share/luci/menu.d/luci-app-hideme.json $(1)/usr/share/luci/menu.d/luci-app-hideme.json
+	$(INSTALL_DIR) $(1)/www/luci-static/resources/view/hideme
+	$(INSTALL_DATA) ./root/www/luci-static/resources/view/hideme/overview.js $(1)/www/luci-static/resources/view/hideme/overview.js
 endef
