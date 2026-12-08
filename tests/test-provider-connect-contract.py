@@ -2,7 +2,8 @@
 """Static safety contract for the provider negotiation adapter."""
 from pathlib import Path
 
-source = Path("root/usr/libexec/hideme/provider-connect").read_text()
+ROOT = Path(__file__).resolve().parents[1]
+source = (ROOT / "root/usr/libexec/hideme/provider-connect").read_text()
 required = [
     "Address=%s,%s",
     "Table=off",
@@ -19,7 +20,7 @@ for forbidden in ("wg-quick up", "ip route add", "ip rule add",
                   "resolv.conf", "uci set dhcp"):
     assert forbidden not in source, f"provider negotiation must not perform: {forbidden}"
 
-api = Path("root/usr/libexec/hideme/provider-api").read_text()
+api = (ROOT / "root/usr/libexec/hideme/provider-api").read_text()
 # This is an explicit known blocker until the control-plane bypass layer exists.
 assert '--proxy "$(passwall_proxy)"' in api, (
     "provider transport changed: re-audit control-plane routing before enabling"
