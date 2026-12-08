@@ -1,46 +1,61 @@
 #!/bin/sh
-# Interactive hide.me login. Stores only the access token, never the password.
+# hide.me login adapter. Interactive TTY or rpcd JSON input; never stores password.
 set -eu
-restore_tty() { stty echo </dev/tty 2>/dev/null || true; }
-trap restore_tty EXIT HUP INT TERM
 API=/usr/libexec/hideme/provider-api
 TOKEN_DIR=/etc/hideme
 TOKEN_FILE="$TOKEN_DIR/access-token"
 SERVER="$(uci -q get hideme.main.server || true)"
-fail() { printf '%s\n' "hideme-login: $1" >&2; exit 1; }
+fail() { printf '%s\n' "hide.me login failed: $1" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || fail "must be run as root"
-[ -x "$API" ] || fail "provider transport is not installed"
+[ -x "$API" ] || fail "provider transport unavailable"
 [ -n "$SERVER" ] || SERVER="any.hideservers.net"
-case "$SERVER" in any.hideservers.net|*.hideservers.net) ;; *) fail "configured provider hostname is invalid" ;; esac
-[ -r /usr/share/libubox/jshn.sh ] || fail "OpenWrt JSON helper is unavailable"
-[ -x /usr/bin/lua ] || fail "Lua runtime is unavailable"
-. /usr/share/libubox/jshn.sh
-printf 'hide.me username: ' >/dev/tty
-IFS= read -r username </dev/tty || fail "could not read username"
-printf 'hide.me password: ' >/dev/tty
-stty -echo </dev/tty 2>/dev/null || true
-IFS= read -r password </dev/tty || { stty echo </dev/tty 2>/dev/null || true; fail "could not read password"; }
-stty echo </dev/tty 2>/dev/null || true
-printf '\n' >/dev/tty
-[ -n "$username" ] && [ -n "$password" ] || fail "username and password must not be empty"
+case "$SERVER" in any.hideservers.net|*.hideservers.net) ;; *) fail "invalid provider hostname" ;; esac
+[ -x /usr/bin/lua ] || fail "Lua runtime unavailable"
+
 host="${SERVER%%.*}"
-json_init
-json_add_string domain "hide.me"
-json_add_string host "$host"
-json_add_string username "$username"
-json_add_string password "$password"
-request="$(json_dump)"
-unset username password
-response="$(printf '%s' "$request" | "$API" server-post "$SERVER" accessToken)" || { unset request; fail "provider authentication request failed"; }
+if [ "${1:-}" = "--rpc" ]; then
+	# rpcd sends one JSON object on stdin. Credentials remain in process memory.
+	request="$(/usr/bin/lua -e '
+local json = require "luci.jsonc"
+local obj = json.parse(io.read("*a"))
+if type(obj) ~= "table" or type(obj.username) ~= "string" or
+   type(obj.password) ~= "string" or obj.username == "" or obj.password == "" then
+  os.exit(2)
+end
+io.write(json.stringify({domain="hide.me", host=os.getenv("HIDEME_HOST"),
+  username=obj.username, password=obj.password}))
+')" || fail "username or password missing"
+else
+	[ -r /usr/share/libubox/jshn.sh ] || fail "OpenWrt JSON helper unavailable"
+	. /usr/share/libubox/jshn.sh
+	printf 'hide.me username: ' >/dev/tty
+	IFS= read -r username </dev/tty || fail "could not read username"
+	printf 'hide.me password: ' >/dev/tty
+	stty -echo </dev/tty 2>/dev/null || true
+	IFS= read -r password </dev/tty || { stty echo </dev/tty 2>/dev/null || true; fail "could not read password"; }
+	stty echo </dev/tty 2>/dev/null || true
+	printf '\n' >/dev/tty
+	[ -n "$username" ] && [ -n "$password" ] || fail "credentials are empty"
+	json_init
+	json_add_string domain "hide.me"
+	json_add_string host "$host"
+	json_add_string username "$username"
+	json_add_string password "$password"
+	request="$(json_dump)"
+	unset username password
+fi
+
+response="$(printf '%s' "$request" | "$API" server-post "$SERVER" accessToken)" || {
+	unset request
+	fail "provider authentication request failed"
+}
 unset request
 token="$(printf '%s' "$response" | /usr/bin/lua -e '
 local json = require "luci.jsonc"
-local raw = io.read("*a")
-local value = json.parse(raw)
-if type(value) ~= "string" or value == "" then os.exit(1) end
-if value:find("[^A-Za-z0-9._~+/=-]") then os.exit(1) end
+local value = json.parse(io.read("*a"))
+if type(value) ~= "string" or value == "" or value:find("[^A-Za-z0-9._~+/=-]") then os.exit(1) end
 io.write(value)
-')" || { unset response; fail "provider returned an invalid access-token response"; }
+')" || { unset response; fail "provider returned an invalid token response"; }
 unset response
 umask 077
 mkdir -p "$TOKEN_DIR"
@@ -54,4 +69,4 @@ unset token
 mv -f "$tmp" "$TOKEN_FILE"
 trap - EXIT HUP INT TERM
 chmod 600 "$TOKEN_FILE"
-printf '%s\n' "hide.me access token stored securely. Password was not saved."
+printf '%s\n' '{"ok":true,"message":"hide.me authentication successful"}'
