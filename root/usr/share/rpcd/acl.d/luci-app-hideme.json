@@ -4,7 +4,12 @@
     "read": {
       "uci": [
         "hideme"
-      ]
+      ],
+      "ubus": {
+        "hideme": [
+          "status"
+        ]
+      }
     },
     "write": {
       "uci": [
@@ -13,7 +18,6 @@
       "ubus": {
         "hideme": [
           "login",
-          "status",
           "check"
         ]
       }
