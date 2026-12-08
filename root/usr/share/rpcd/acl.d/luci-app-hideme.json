@@ -12,7 +12,9 @@
       ],
       "ubus": {
         "hideme": [
-          "login"
+          "login",
+          "status",
+          "check"
         ]
       }
     }
