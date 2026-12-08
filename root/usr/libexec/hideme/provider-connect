@@ -194,19 +194,9 @@ case "$endpoint_ip" in
 	*:* ) ip -6 route get "$endpoint_ip" >/dev/null 2>&1 || fail "provider_endpoint_unreachable" ;;
 	* ) ip -4 route get "$endpoint_ip" >/dev/null 2>&1 || fail "provider_endpoint_unreachable" ;;
 esac
-for n in 8 9; do
-	dns_ip="$(sed -n "${n}p" "$work/metadata")"
-	case "$dns_ip" in
-		*:* ) ip -6 route get "$dns_ip" >/dev/null 2>&1 || fail "provider_dns_invalid" ;;
-		* ) ip -4 route get "$dns_ip" >/dev/null 2>&1 || fail "provider_dns_invalid" ;;
-	esac
-done
-
-# Verify assigned addresses are syntactically usable before exposing config.
-ipv4_cidr="$(sed -n '6p' "$work/metadata")"
-ipv6_cidr="$(sed -n '7p' "$work/metadata")"
-ip -4 route get "${ipv4_cidr%/*}" >/dev/null 2>&1 || fail "provider_ipv4_invalid"
-ip -6 route get "${ipv6_cidr%/*}" >/dev/null 2>&1 || fail "provider_ipv6_invalid"
+# DNS and assigned tunnel addresses are validated as IP literals by the
+# strict response parser; they are not required to be WAN-routable before
+# the tunnel exists.
 
 # Build a root-only WireGuard config. The caller must install its own
 # isolated policy routing and kill switch before applying this config.
