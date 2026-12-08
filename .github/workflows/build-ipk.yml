@@ -1,0 +1,91 @@
+name: Build hide.me LuCI IPK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Makefile'
+      - 'root/**'
+      - 'po/**'
+      - '.github/workflows/build-ipk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hideme-ipk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out plugin source
+        uses: actions/checkout@v4
+
+      - name: Install build host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang flex bison g++ gawk \
+            gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev \
+            python3-setuptools rsync unzip zlib1g-dev file wget curl zstd
+
+      - name: Download and verify OpenWrt 24.10.8 x86/64 SDK
+        env:
+          SDK_FILE: openwrt-sdk-24.10.8-x86-64_gcc-13.3.0_musl.Linux-x86_64.tar.zst
+          SDK_SHA256: ac4a0405d2eea821b06f93c14ba13ffa90ad0457648903df7dde02570027ab21
+        run: |
+          set -eux
+          curl -fL --retry 3 \
+            "https://downloads.openwrt.org/releases/24.10.8/targets/x86/64/${SDK_FILE}" \
+            -o "/tmp/${SDK_FILE}"
+          echo "${SDK_SHA256}  /tmp/${SDK_FILE}" | sha256sum -c -
+          mkdir -p "${RUNNER_TEMP}/openwrt-sdk"
+          tar --zstd -xf "/tmp/${SDK_FILE}" -C "${RUNNER_TEMP}/openwrt-sdk" --strip-components=1
+
+      - name: Prepare LuCI feed and package
+        working-directory: ${{ runner.temp }}/openwrt-sdk
+        run: |
+          set -eux
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+          mkdir -p package/luci-app-hideme
+          rsync -a --delete "${GITHUB_WORKSPACE}/" package/luci-app-hideme/ \
+            --exclude '.git' --exclude '.github'
+          test -f package/luci-app-hideme/Makefile
+          test -f package/luci-app-hideme/root/usr/libexec/hideme/provider-api
+          test -f package/luci-app-hideme/root/usr/libexec/hideme/login
+          sh -n package/luci-app-hideme/root/etc/init.d/hideme
+          sh -n package/luci-app-hideme/root/usr/libexec/hideme/provider-api
+          sh -n package/luci-app-hideme/root/usr/libexec/hideme/login
+          sh -n package/luci-app-hideme/root/usr/libexec/rpcd/hideme
+          python3 -m json.tool package/luci-app-hideme/root/usr/share/rpcd/acl.d/luci-app-hideme.json >/dev/null
+          python3 -m json.tool package/luci-app-hideme/root/usr/share/luci/menu.d/luci-app-hideme.json >/dev/null
+
+      - name: Build luci-app-hideme
+        working-directory: ${{ runner.temp }}/openwrt-sdk
+        run: |
+          set -eux
+          make defconfig
+          make package/luci-app-hideme/compile V=s
+
+      - name: Verify IPK output
+        working-directory: ${{ runner.temp }}/openwrt-sdk
+        run: |
+          set -eux
+          find bin/packages -type f -name 'luci-app-hideme_*.ipk' -print -quit | grep .
+          mkdir -p "${GITHUB_WORKSPACE}/dist"
+          find bin/packages -type f -name 'luci-app-hideme_*.ipk' -exec cp -v {} "${GITHUB_WORKSPACE}/dist/" \;
+          sha256sum "${GITHUB_WORKSPACE}"/dist/*.ipk | tee "${GITHUB_WORKSPACE}/dist/SHA256SUMS"
+
+      - name: Upload installable IPK
+        uses: actions/upload-artifact@v4
+        with:
+          name: luci-app-hideme-openwrt-24.10.8-x86_64
+          path: |
+            dist/*.ipk
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 30
