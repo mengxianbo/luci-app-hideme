@@ -1,0 +1,65 @@
+#!/bin/sh
+# Safely prepare WireGuard on a local OpenWrt kernel.
+# Never install or load a guest kernel module from inside LXC.
+set -u
+
+PLATFORM="${1:-unknown}"
+case "$PLATFORM" in
+  qemu-kvm|physical-or-unknown) ;;
+  pve-lxc-or-lxc)
+    echo "kernel_provider=host"
+    echo "action=skip-kernel-module-install-in-lxc"
+    exit 0
+    ;;
+  *)
+    echo "error=unknown-platform"
+    exit 1
+    ;;
+esac
+
+command -v opkg >/dev/null 2>&1 || {
+  echo "error=opkg-unavailable"
+  exit 1
+}
+
+need_install=0
+command -v wg >/dev/null 2>&1 || need_install=1
+if ! ip link add dev hmcheck$$ type wireguard >/dev/null 2>&1; then
+  need_install=1
+else
+  ip link delete dev hmcheck$$ >/dev/null 2>&1 || exit 1
+fi
+
+if [ "$need_install" -eq 1 ]; then
+  echo "action=attempt-exact-feed-install"
+  # opkg enforces the kmod-wireguard kernel dependency. If the configured
+  # feed does not provide the exact installed kernel ABI, installation fails.
+  opkg update || {
+    echo "error=package-index-update-failed"
+    exit 1
+  }
+  opkg install kmod-wireguard wireguard-tools || {
+    echo "error=no-compatible-wireguard-packages"
+    echo "hint=check firmware-matched package feeds and kernel ABI"
+    exit 1
+  }
+fi
+
+if command -v modprobe >/dev/null 2>&1; then
+  modprobe wireguard 2>/dev/null || true
+fi
+
+command -v wg >/dev/null 2>&1 || {
+  echo "error=wg-tool-still-missing"
+  exit 1
+}
+ip link add dev hmcheck$$ type wireguard >/dev/null 2>&1 || {
+  echo "error=wireguard-kernel-capability-unavailable"
+  exit 1
+}
+ip link delete dev hmcheck$$ >/dev/null 2>&1 || {
+  echo "error=wireguard-probe-cleanup-failed"
+  exit 1
+}
+echo "wireguard_prepare=success"
+exit 0
