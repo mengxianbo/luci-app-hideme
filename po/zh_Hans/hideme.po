@@ -64,3 +64,30 @@ msgstr "hide.me 服务器"
 
 msgid "Provider server hostname. Fixed PassWall SOCKS5 endpoint: 127.0.0.1:44026. Current status: NOT READY."
 msgstr "服务商服务器主机名。供 PassWall 使用的固定 SOCKS5 地址：127.0.0.1:44026。当前状态：尚未就绪。"
+
+msgid "Logging in…"
+msgstr "正在登录…"
+
+msgid "hide.me authentication failed. Check account details and provider connectivity."
+msgstr "hide.me 认证失败，请检查账户信息及服务商网络连接。"
+
+msgid "hide.me login: provider transport is unavailable."
+msgstr "hide.me 登录失败：服务商通信组件不可用。"
+
+msgid "hide.me login: invalid provider server hostname."
+msgstr "hide.me 登录失败：服务器主机名无效。"
+
+msgid "hide.me login: JSON runtime is unavailable."
+msgstr "hide.me 登录失败：JSON 运行环境不可用。"
+
+msgid "hide.me returned an invalid authentication token."
+msgstr "hide.me 返回的认证令牌无效。"
+
+msgid "hide.me login succeeded, but the access token could not be stored."
+msgstr "hide.me 认证成功，但访问令牌保存失败。"
+
+msgid "hide.me login failed. Check the LuCI RPC service and system log."
+msgstr "hide.me 登录失败，请检查 LuCI RPC 服务和系统日志。"
+
+msgid "hide.me login RPC request failed. Check rpcd permissions and the hideme service."
+msgstr "hide.me 登录 RPC 请求失败，请检查 rpcd 权限和 hideme 服务。"
