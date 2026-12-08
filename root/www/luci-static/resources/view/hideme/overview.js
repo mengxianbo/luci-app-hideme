@@ -9,7 +9,8 @@ var callLogin = rpc.declare({
 	object: 'hideme',
 	method: 'login',
 	params: [ 'username', 'password' ],
-	expect: { ok: false, message: '' }
+	expect: { '': {} },
+	reject: true
 });
 
 return view.extend({
