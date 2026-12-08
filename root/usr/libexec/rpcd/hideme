@@ -16,7 +16,7 @@ emit_status() {
 	elif grep -Eqi 'QEMU|KVM|Standard PC.*QEMU' /sys/class/dmi/id/sys_vendor /sys/class/dmi/id/product_name /sys/class/dmi/id/board_name 2>/dev/null; then
 		platform="qemu-kvm"
 	fi
-	HIDEME_ENABLED="$enabled" HIDEME_TOKEN="$token" HIDEME_WG="$wg" HIDEME_PLATFORM="$platform" \
+	HIDEME_ENABLED="$enabled" HIDEME_TOKEN="$token" HIDEME_WG="$wg" HIDEME_PLATFORM="$platform" HIDEME_KERNEL="$(uname -r 2>/dev/null || echo unknown)" \
 		/usr/bin/lua -e '
 local json = require "luci.jsonc"
 local function env(k, fallback) return os.getenv(k) or fallback end
