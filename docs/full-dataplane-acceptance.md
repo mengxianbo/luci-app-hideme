@@ -1,0 +1,48 @@
+# Full hide.me dataplane implementation and acceptance gate
+
+This branch is the single integration line for the complete hide.me SOCKS5 service. It is intentionally based on the exact-kernel-match implementation and does not change PassWall, OpenRung, LAN DHCP, global resolver configuration, or the system default route.
+
+## Required activation order
+
+1. Verify account token, provider TLS trust, provider response schema, endpoint literal, peer keys, tunnel addresses, and keepalive. Never log credentials, access/session tokens, private keys, preshared keys, or provider response bodies.
+2. Resolve and pin only the hide.me API and WireGuard endpoint control-plane destinations through the existing WAN path. This must be explicitly exempt from PassWall interception without changing PassWall configuration. A normal curl request or a routing-table guess is not proof of bypass.
+3. Create the package-owned WireGuard interface and assign only the provider-issued tunnel addresses. Do not add provider DNS to the system resolver.
+4. Install an isolated routing table and policy rule for the SOCKS outbound mark. The table must contain a terminal unreachable default before the listener can start; the tunnel default route is added with a preferred metric. IPv4 and IPv6 are separate acceptance cases.
+5. Install a package-owned nftables kill switch before enabling the tunnel or SOCKS process. It must block marked SOCKS egress unless the output interface is the package-owned WireGuard interface. Rules must be narrowly scoped and removable without flushing unrelated firewall state.
+6. Start the SOCKS engine only after every previous step has been verified. Bind exactly to 127.0.0.1:44026. The SOCKS outbound must set the dedicated mark and support TCP CONNECT and UDP ASSOCIATE.
+7. Verify the listener, route lookup, nftables rules, and an actual egress probe. Only then report service_ready=true.
+8. On stop, failure, crash recovery, firewall reload, or tunnel loss, stop the SOCKS process first, retain the kill switch while dismantling routes/interface, then remove only package-owned rules and state. Never fall back to WAN.
+
+## Non-negotiable control-plane constraint
+
+The current provider transport helper requires the PassWall local SOCKS proxy. That conflicts with the intended design where hide.me's own API and WireGuard transport must bypass PassWall. Do not remove that proxy requirement and call the result "bypass": transparent proxy rules can still intercept direct curl traffic. A dedicated, narrowly scoped control-plane identity/mark and explicit route/firewall exemption must be designed and verified on the target firmware before enabling provider requests.
+
+## Current repository blockers (not certified)
+
+- The provider connect adapter has not been tested against a live hide.me account on the target firmware.
+- The returned tunnel address semantics must be confirmed against the provider response contract before assigning addresses to the interface.
+- There is no certified endpoint bypass implementation.
+- There is no isolated IPv4/IPv6 policy-routing implementation or terminal unreachable route.
+- There is no package-owned nftables kill switch with firewall-reload recovery.
+- There is no packaged and reproducibly sourced SOCKS engine. The candidate sing-box must not be assumed present on every target feed.
+- There is no end-to-end TCP/UDP or WAN-leak test on physical, QEMU/KVM, and PVE LXC systems.
+
+## Acceptance matrix
+
+| Test | Required result |
+|---|---|
+| No token / invalid token | No interface, no listener, service remains stopped |
+| Provider TLS pin/CA failure | Abort; no insecure fallback |
+| Provider response malformed | Abort; no secret output in logs |
+| PassWall enabled or disabled | hide.me control plane bypasses PassWall; no dependency on PassWall SOCKS |
+| Tunnel absent or handshake lost | SOCKS egress blocked; no WAN fallback |
+| IPv4 TCP CONNECT | Egress address belongs to hide.me |
+| IPv6 TCP CONNECT | Egress address belongs to hide.me, or IPv6 is explicitly disabled for this service |
+| UDP ASSOCIATE | UDP egress belongs to hide.me; no direct WAN leak |
+| Stop/restart/firewall reload | Only package-owned rules are touched; kill switch remains fail-closed during transitions |
+| PVE LXC without host WG capability | Clear error; no attempt to install or load host kernel modules in the container |
+| QEMU/physical ABI mismatch | Refuse kmod installation; no force flags or ABI bypass |
+
+## Release gate
+
+A successful SDK build is a packaging check only. A release is blocked until all applicable rows above have automated tests and live-device evidence. The LuCI UI must report "未完成设备验证" rather than "已就绪" until the runtime checks actually pass.
