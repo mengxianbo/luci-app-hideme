@@ -1,0 +1,17 @@
+#!/bin/sh
+# rpcd plugin exposing only a credential-safe hide.me login operation.
+set -eu
+case "${1:-}" in
+	list)
+		printf '%s\n' '{"login":{"username":"String","password":"String"}}'
+		;;
+	call)
+		[ "${2:-}" = "login" ] || exit 1
+		HIDEME_HOST="$(uci -q get hideme.main.server || echo any.hideservers.net)"
+		export HIDEME_HOST
+		exec /usr/libexec/hideme/login --rpc
+		;;
+	*)
+		exit 1
+		;;
+esac
