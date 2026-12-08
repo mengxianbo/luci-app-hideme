@@ -6,7 +6,7 @@ set -eu
 API_HOST="api.hide.me"
 API_PIN="sha256//wFV2S+sEzTsi5WsueDIqm7xgu398q4prPQ/4EHARDLc="
 SERVER_CA="/etc/ssl/certs/hideme-root-ca.pem"
-CURL="\${CURL:-/usr/bin/curl}"
+CURL="/usr/bin/curl"
 
 fail() {
 	printf '%s\n' "hideme-provider-api: $1" >&2
@@ -67,7 +67,7 @@ server_post() {
 		"https://$host:432/v1.0.0/$endpoint"
 }
 
-case "\${1:-}" in
+case "$1" in
 	api-get)
 		[ "$#" -eq 2 ] || fail "usage: provider-api api-get v1/network/paid/en"
 		api_get "$2"
