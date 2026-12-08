@@ -1,69 +1,62 @@
 #!/bin/sh
-# hide.me login adapter. Interactive TTY or rpcd JSON input; never stores password.
+# Non-interactive hide.me login adapter. Called only by the LuCI rpcd method.
+# No TTY, terminal input, password persistence, or credential logging.
 set -eu
+
 API=/usr/libexec/hideme/provider-api
 TOKEN_DIR=/etc/hideme
 TOKEN_FILE="$TOKEN_DIR/access-token"
 SERVER="$(uci -q get hideme.main.server || true)"
-fail() { printf '%s\n' "hide.me login failed: $1" >&2; exit 1; }
-[ "$(id -u)" = 0 ] || fail "must be run as root"
+
+fail() {
+	printf '%s\n' "hide.me login failed: $1" >&2
+	exit 1
+}
+
+[ "$(id -u)" = 0 ] || fail "backend privilege check failed"
 [ -x "$API" ] || fail "provider transport unavailable"
 [ -n "$SERVER" ] || SERVER="any.hideservers.net"
-case "$SERVER" in any.hideservers.net|*.hideservers.net) ;; *) fail "invalid provider hostname" ;; esac
-[ -x /usr/bin/lua ] || fail "Lua runtime unavailable"
+case "$SERVER" in
+	any.hideservers.net|*.hideservers.net) ;;
+	*) fail "invalid provider hostname" ;;
+esac
+[ -x /usr/bin/lua ] || fail "JSON runtime unavailable"
 
 host="${SERVER%%.*}"
-export HIDEME_HOST="$host"
-if [ "${1:-}" = "--rpc" ]; then
-	# rpcd sends one JSON object on stdin. Credentials remain in process memory.
-	request="$(/usr/bin/lua -e '
+request="$(HIDEME_HOST="$host" /usr/bin/lua -e '
 local json = require "luci.jsonc"
 local obj = json.parse(io.read("*a"))
 if type(obj) ~= "table" or type(obj.username) ~= "string" or
    type(obj.password) ~= "string" or obj.username == "" or obj.password == "" then
   os.exit(2)
 end
+if #obj.username > 256 or #obj.password > 1024 then os.exit(2) end
 io.write(json.stringify({domain="hide.me", host=os.getenv("HIDEME_HOST"),
   username=obj.username, password=obj.password}))
 ')" || fail "username or password missing"
-else
-	[ -r /usr/share/libubox/jshn.sh ] || fail "OpenWrt JSON helper unavailable"
-	. /usr/share/libubox/jshn.sh
-	printf 'hide.me username: ' >/dev/tty
-	IFS= read -r username </dev/tty || fail "could not read username"
-	printf 'hide.me password: ' >/dev/tty
-	stty -echo </dev/tty 2>/dev/null || true
-	IFS= read -r password </dev/tty || { stty echo </dev/tty 2>/dev/null || true; fail "could not read password"; }
-	stty echo </dev/tty 2>/dev/null || true
-	printf '\n' >/dev/tty
-	[ -n "$username" ] && [ -n "$password" ] || fail "credentials are empty"
-	json_init
-	json_add_string domain "hide.me"
-	json_add_string host "$host"
-	json_add_string username "$username"
-	json_add_string password "$password"
-	request="$(json_dump)"
-	unset username password
-fi
 
 response="$(printf '%s' "$request" | "$API" server-post "$SERVER" accessToken)" || {
 	unset request
 	fail "provider authentication request failed"
 }
 unset request
+
 token="$(printf '%s' "$response" | /usr/bin/lua -e '
 local json = require "luci.jsonc"
 local value = json.parse(io.read("*a"))
 if type(value) ~= "string" or value == "" or value:find("[^A-Za-z0-9._~+/=-]") then os.exit(1) end
 io.write(value)
-')" || { unset response; fail "provider returned an invalid token response"; }
+')" || {
+	unset response
+	fail "provider returned an invalid token response"
+}
 unset response
+
 umask 077
 mkdir -p "$TOKEN_DIR"
 chmod 700 "$TOKEN_DIR"
 tmp="$(mktemp "$TOKEN_DIR/.access-token.XXXXXX")" || fail "cannot create protected token file"
-cleanup() { stty echo </dev/tty 2>/dev/null || true; rm -f "$tmp"; }
-trap cleanup EXIT HUP INT TERM
+trap 'rm -f "$tmp"' EXIT HUP INT TERM
 chmod 600 "$tmp"
 printf '%s' "$token" >"$tmp"
 unset token
