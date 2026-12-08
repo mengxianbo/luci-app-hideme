@@ -86,3 +86,12 @@ The provider transport now has an explicit status-returning request mode so HTTP
 4. Implement an nftables kill switch that is installed before the tunnel/SOCKS service and remains effective through firewall reloads, daemon restarts and tunnel loss.
 5. Integrate a reproducibly packaged SOCKS5 engine with dedicated routing mark; test TCP CONNECT and UDP ASSOCIATE separately.
 6. Implement atomic start/stop and test WAN leak behavior on physical, QEMU/KVM and PVE LXC hosts.
+
+
+## Chinese LuCI dashboard and browser-only operation
+
+The LuCI overview now provides a Simplified Chinese browser interface for account login, runtime status, WireGuard environment preparation, service settings, and the fixed PassWall SOCKS5 endpoint. The page exposes RPC actions for reading status and running the same guarded WireGuard preparation check; users do not need SSH or terminal commands for these operations.
+
+The status page deliberately reports the VPN service as not ready while the isolated dataplane and SOCKS activation adapters remain uncertified. The environment-check button may install missing userspace tools or a strictly ABI-matched kernel package through the configured OpenWrt feeds. It reports the platform, kernel release, tools availability, and actual interface capability result. A failed check leaves the service blocked.
+
+The browser dashboard is an operational UI scaffold, not a claim that connect/disconnect/reconnect are already functional. Those controls will be enabled only after the VPN lifecycle and kill-switch implementation is complete and tested.
