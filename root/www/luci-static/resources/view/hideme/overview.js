@@ -13,6 +13,20 @@ var callLogin = rpc.declare({
 	reject: true
 });
 
+var callStatus = rpc.declare({
+	object: 'hideme',
+	method: 'status',
+	expect: { '': {} },
+	reject: true
+});
+
+var callCheck = rpc.declare({
+	object: 'hideme',
+	method: 'check',
+	expect: { '': {} },
+	reject: true
+});
+
 function loginErrorMessage(code) {
 	var messages = {
 		backend_unavailable: _('hide.me login: backend privilege check failed.'),
@@ -27,38 +41,132 @@ function loginErrorMessage(code) {
 	return messages[code] || _('hide.me login failed. Check the LuCI RPC service and system log.');
 }
 
+function statusValue(value) {
+	return value ? _('正常') : _('未就绪');
+}
+
+function statusPanel(data) {
+	var rows = [
+		[ _('运行平台'), data && data.platform || _('读取失败') ],
+		[ _('hide.me 账户'), data && data.logged_in ? _('已登录') : _('未登录') ],
+		[ _('WireGuard 工具'), data && data.wireguard_tools ? _('已安装') : _('未安装') ],
+		[ _('内核隧道能力'), _('请运行环境检测') ],
+		[ _('SOCKS5 地址'), '127.0.0.1:44026' ],
+		[ _('VPN 服务'), data && data.service_ready ? _('已就绪') : _('尚未就绪') ]
+	];
+	var table = E('table', { 'class': 'table' }, [
+		E('tbody', {}, rows.map(function(row) {
+			return E('tr', {}, [
+				E('td', { 'style': 'width: 35%; font-weight: bold' }, [ row[0] ]),
+				E('td', {}, [ row[1] ])
+			]);
+		}))
+	]);
+	var note = E('p', { 'class': 'alert-message warning' }, [
+		_('当前版本正在完善 VPN 数据通道和防泄漏保护。完成验证前不会启动代理，也不会回落到普通 WAN。')
+	]);
+	var refresh = E('button', {
+		'class': 'btn cbi-button',
+		'click': function() {
+			refresh.disabled = true;
+			callStatus().then(function(next) {
+				ui.showModal(_('运行状态'), [ statusPanelContent(next), E('div', { 'class': 'right' }, [
+					E('button', { 'class': 'btn', 'click': function() { ui.hideModal(); } }, [ _('关闭') ])
+				]) ]);
+			}).catch(function() {
+				ui.addNotification(null, E(_('读取状态失败，请刷新页面重试。')), 'error');
+			}).finally(function() { refresh.disabled = false; });
+		}
+	}, [ _('刷新状态') ]);
+	var check = E('button', {
+		'class': 'btn cbi-button cbi-button-action',
+		'click': function() {
+			check.disabled = true;
+			check.textContent = _('正在检测和准备…');
+			ui.showModal(_('WireGuard 环境检测'), [
+				E('p', {}, [ _('正在识别运行环境、检查并自动准备 WireGuard 组件。此过程可能需要下载软件包，请稍候。') ])
+			]);
+			callCheck().then(function(result) {
+				ui.hideModal();
+				var lines = [
+					_('检测结果：') + (result && result.ok ? _('通过') : _('未通过')),
+					_('运行平台：') + (result.platform || _('未知')),
+					_('内核来源：') + (result.kernel_provider || _('未知')),
+					_('内核版本：') + (result.kernel || _('未知')),
+					_('WireGuard 工具：') + (result.wireguard_tools || _('未知')),
+					_('内核隧道能力：') + (result.wireguard_kernel_capability || _('未知'))
+				];
+				ui.showModal(_('WireGuard 检测报告'), [
+					E('ul', {}, lines.map(function(line) { return E('li', {}, [ line ]); })),
+					E('p', { 'class': result && result.ok ? 'alert-message success' : 'alert-message warning' }, [
+						result && result.ok ? _('WireGuard 环境检测通过。') : _('检测未通过，VPN 服务将保持关闭，不会使用 WAN 作为备用出口。')
+					]),
+					E('div', { 'class': 'right' }, [
+						E('button', { 'class': 'btn', 'click': function() { ui.hideModal(); } }, [ _('关闭') ])
+					])
+				]);
+			}).catch(function() {
+				ui.hideModal();
+				ui.addNotification(null, E(_('环境检测请求失败，请检查 LuCI RPC 服务。')), 'error');
+			}).finally(function() {
+				check.disabled = false;
+				check.textContent = _('自动检测并准备 WireGuard');
+			});
+		}
+	}, [ _('自动检测并准备 WireGuard') ]);
+	return E('div', { 'class': 'cbi-section' }, [
+		E('h3', {}, [ _('运行状态') ]),
+		table,
+		note,
+		E('div', { 'class': 'right' }, [ refresh, ' ', check ])
+	]);
+}
+
+function statusPanelContent(data) {
+	return E('div', {}, [
+		E('p', {}, [ _('运行平台：') + (data.platform || _('未知')) ]),
+		E('p', {}, [ _('账户状态：') + (data.logged_in ? _('已登录') : _('未登录')) ]),
+		E('p', {}, [ _('WireGuard 工具：') + (data.wireguard_tools ? _('已安装') : _('未安装')) ]),
+		E('p', {}, [ _('VPN 服务：') + (data.service_ready ? _('已就绪') : _('尚未就绪')) ])
+	]);
+}
+
 return view.extend({
 	load: function() {
-		return uci.load('hideme');
+		return Promise.all([
+			uci.load('hideme'),
+			callStatus().catch(function() { return null; })
+		]);
 	},
 
-	render: function() {
-		var m, s, o, auth, username, password, loginButton;
+	render: function(data) {
+		var m, auth, username, password, loginButton, s, o;
+		var initialStatus = data[1];
 
-		m = new form.Map('hideme', _('hide.me VPN SOCKS5'),
-			_('Independent hide.me WireGuard tunnel for a local PassWall SOCKS5 upstream. The service remains disabled until its fail-closed data plane is installed and verified.'));
+		m = new form.Map('hideme', _('hide.me VPN 管理'),
+			_('通过中文网页界面管理 hide.me 账户和独立 WireGuard SOCKS5 服务。日常操作不需要 SSH 或终端。'));
 
-		auth = m.section(form.TypedSection, 'hideme', _('hide.me account'));
+		auth = m.section(form.TypedSection, 'hideme', _('账户登录'));
 		auth.anonymous = true;
 		auth.addremove = false;
 
-		username = auth.option(form.Value, '_account_username', _('hide.me username'));
+		username = auth.option(form.Value, '_account_username', _('hide.me 用户名'));
 		username.rmempty = false;
 		username.maxlength = 256;
 		username.cfgvalue = function() { return ''; };
 		username.write = function() {};
-		username.description = _('Used only for authentication. It is not saved in router configuration.');
+		username.description = _('仅用于 hide.me 账户认证，不会保存到账户配置文件。');
 
-		password = auth.option(form.Value, '_account_password', _('hide.me password'));
+		password = auth.option(form.Value, '_account_password', _('hide.me 密码'));
 		password.password = true;
 		password.rmempty = false;
 		password.maxlength = 1024;
 		password.cfgvalue = function() { return ''; };
 		password.write = function() {};
-		password.description = _('Password is submitted only when you click Login. It is not saved in UCI or displayed after submission.');
+		password.description = _('密码只会在点击登录时通过 HTTPS 提交，不会写入配置文件或磁盘。');
 
-		loginButton = auth.option(form.Button, '_account_login', _('Login'));
-		loginButton.inputtitle = _('Login to hide.me');
+		loginButton = auth.option(form.Button, '_account_login', _('登录 hide.me'));
+		loginButton.inputtitle = _('登录账户');
 		loginButton.inputstyle = 'apply';
 		loginButton.onclick = function(ev, section_id) {
 			var user = username.formvalue(section_id);
@@ -67,55 +175,64 @@ return view.extend({
 			var originalTitle = button ? button.value : null;
 
 			if (window.location.protocol !== 'https:') {
-				ui.addNotification(null, E(_('For account security, open LuCI over HTTPS before submitting credentials.')), 'warning');
+				ui.addNotification(null, E(_('请先通过 HTTPS 打开 LuCI，再提交账户信息。')), 'warning');
 				return;
 			}
 			if (!user || !pass) {
-				ui.addNotification(null, E(_('Enter your hide.me username and password.')), 'warning');
+				ui.addNotification(null, E(_('请输入 hide.me 用户名和密码。')), 'warning');
 				return;
 			}
-
 			if (button) {
 				button.disabled = true;
-				button.value = _('Logging in…');
+				button.value = _('正在登录…');
 			}
-
 			function finish() {
 				password.formvalue(section_id, '');
 				if (button) {
 					button.disabled = false;
-					button.value = originalTitle || _('Login to hide.me');
+					button.value = originalTitle || _('登录账户');
 				}
 			}
-
 			return callLogin(user, pass).then(function(res) {
 				finish();
 				if (res && res.ok) {
-					ui.addNotification(null, E(_('hide.me login successful. Access token stored securely.')), 'info');
+					ui.addNotification(null, E(_('hide.me 登录成功，访问令牌已安全保存。')), 'info');
 				}
 				else {
 					ui.addNotification(null, E(loginErrorMessage(res && res.error)), 'error');
 				}
 			}, function() {
 				finish();
-				ui.addNotification(null, E(_('hide.me login RPC request failed. Check rpcd permissions and the hideme service.')), 'error');
+				ui.addNotification(null, E(_('登录请求失败，请检查 LuCI RPC 服务。')), 'error');
 			});
 		};
 
-		s = m.section(form.NamedSection, 'main', 'hideme', _('Service settings'));
+		s = m.section(form.NamedSection, 'main', 'hideme', _('服务设置'));
 		s.addremove = false;
 
-		o = s.option(form.Flag, 'enabled', _('Enable service'));
+		o = s.option(form.Flag, 'enabled', _('启用 hide.me 服务'));
 		o.default = '0';
 		o.rmempty = false;
-		o.description = _('Enabling is currently guarded by the runtime safety gate; no proxy listener will start until all security adapters are ready.');
+		o.description = _('启用选项会经过安全检查；在 VPN 数据通道和防泄漏保护完成前，服务不会启动。');
 
-		o = s.option(form.Value, 'server', _('hide.me server'));
+		o = s.option(form.Value, 'server', _('hide.me 服务器'));
 		o.default = 'any.hideservers.net';
 		o.rmempty = false;
 		o.datatype = 'hostname';
-		o.description = _('Provider server hostname. Fixed PassWall SOCKS5 endpoint: 127.0.0.1:44026. Current status: NOT READY.');
+		o.description = _('服务商服务器主机名。通常保持默认值即可。');
 
-		return m.render();
+		s = m.section(form.TypedSection, 'hideme', _('PassWall 上游代理'));
+		s.anonymous = true;
+		s.addremove = false;
+		o = s.option(form.DummyValue, '_socks_endpoint', _('固定 SOCKS5 地址'));
+		o.rawhtml = true;
+		o.cfgvalue = function() { return '<code>127.0.0.1:44026</code>'; };
+		o.description = _('将此地址添加到 PassWall 作为 SOCKS5 上游节点。仅监听本机回环地址，不对 LAN 或 WAN 开放。');
+
+		return m.render().then(function(node) {
+			var panel = statusPanel(initialStatus);
+			node.insertBefore(panel, node.firstChild);
+			return node;
+		});
 	}
 });
