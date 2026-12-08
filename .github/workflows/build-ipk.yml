@@ -64,7 +64,7 @@ jobs:
           mkdir -p "${RUNNER_TEMP}/hideme-feed"
           rsync -a --delete "${GITHUB_WORKSPACE}/" "${RUNNER_TEMP}/hideme-feed/luci-app-hideme/" \
             --exclude '.git' --exclude '.github'
-          printf '\\nsrc-link hideme %s\\n' "${RUNNER_TEMP}/hideme-feed" >> feeds.conf
+          printf '\nsrc-link hideme %s\n' "${RUNNER_TEMP}/hideme-feed" >> feeds.conf
           ./scripts/feeds update hideme
           ./scripts/feeds install -p hideme luci-app-hideme
 
