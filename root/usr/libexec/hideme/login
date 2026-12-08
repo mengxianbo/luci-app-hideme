@@ -13,6 +13,7 @@ case "$SERVER" in any.hideservers.net|*.hideservers.net) ;; *) fail "invalid pro
 [ -x /usr/bin/lua ] || fail "Lua runtime unavailable"
 
 host="${SERVER%%.*}"
+export HIDEME_HOST="$host"
 if [ "${1:-}" = "--rpc" ]; then
 	# rpcd sends one JSON object on stdin. Credentials remain in process memory.
 	request="$(/usr/bin/lua -e '
