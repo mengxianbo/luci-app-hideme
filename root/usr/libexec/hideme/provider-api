@@ -95,6 +95,10 @@ case "$1" in
 		[ "$#" -eq 3 ] || fail "usage: provider-api server-post <server.hideservers.net> <accessToken|connect>"
 		server_post "$2" "$3"
 		;;
+	server-post-status)
+		[ "$#" -eq 3 ] || fail "usage: provider-api server-post-status <server.hideservers.net> <accessToken|connect>"
+		server_post "$2" "$3" status
+		;;
 	*)
 		fail "usage: provider-api {api-get|server-post} ..."
 		;;
