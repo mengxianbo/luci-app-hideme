@@ -49,6 +49,13 @@ start_service() {
 	[ "$enabled" -eq 1 ] || return 0
 	valid_config || return 1
 
+	if [ -x /usr/libexec/hideme/platform-check ]; then
+		/usr/libexec/hideme/platform-check || {
+			logger -t "$SERVICE" "Not started: WireGuard userspace/kernel capability check failed"
+			return 1
+		}
+	fi
+
 	# Intentionally no fallback to WAN and no partially active SOCKS listener.
 	# The provider/dataplane adapters are added in subsequent commits.
 	if [ ! -x /usr/libexec/hideme/provider-connect ] ||
