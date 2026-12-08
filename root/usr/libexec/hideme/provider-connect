@@ -191,9 +191,6 @@ fi
 # Confirm endpoint and DNS addresses parse as IP destinations using iproute2.
 endpoint_ip="$(sed -n '4p' "$work/metadata")"
 case "$endpoint_ip" in
-	*:) fail "provider_endpoint_invalid" ;;
-esac
-case "$endpoint_ip" in
 	*:* ) ip -6 route get "$endpoint_ip" >/dev/null 2>&1 || fail "provider_endpoint_unreachable" ;;
 	* ) ip -4 route get "$endpoint_ip" >/dev/null 2>&1 || fail "provider_endpoint_unreachable" ;;
 esac
@@ -218,7 +215,11 @@ wgconf="$RUNDIR/wireguard.conf"
 	printf '[Interface]\nPrivateKey=%s\n' "$private_key"
 	printf '[Peer]\nPublicKey=%s\nPresharedKey=%s\n' "$(sed -n '1p' "$work/metadata")" "$(sed -n '2p' "$work/metadata")"
 	printf 'AllowedIPs=0.0.0.0/0\nAllowedIPs=::/0\n'
-	printf 'Endpoint=%s:%s\nPersistentKeepalive=%s\n' "$endpoint_ip" "$(sed -n '5p' "$work/metadata")" "$(sed -n '3p' "$work/metadata")"
+	case "$endpoint_ip" in
+	*:* ) endpoint_value="[$endpoint_ip]" ;;
+	* ) endpoint_value="$endpoint_ip" ;;
+esac
+	printf 'Endpoint=%s:%s\nPersistentKeepalive=%s\n' "$endpoint_value" "$(sed -n '5p' "$work/metadata")" "$(sed -n '3p' "$work/metadata")"
 } >"$wgconf" || fail "wireguard_config_write_failed"
 chmod 600 "$wgconf"
 unset private_key public_key
