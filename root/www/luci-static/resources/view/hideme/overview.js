@@ -136,14 +136,6 @@ function statusPanel(data) {
 	]);
 	return panel;
 }
-function statusPanelContent(data) {
-	return E('div', {}, [
-		E('p', {}, [ _('运行平台：') + (data.platform || _('未知')) ]),
-		E('p', {}, [ _('账户状态：') + (data.logged_in ? _('已登录') : _('未登录')) ]),
-		E('p', {}, [ _('WireGuard 工具：') + (data.wireguard_tools ? _('已安装') : _('未安装')) ]),
-		E('p', {}, [ _('VPN 服务：') + (data.service_ready ? _('已就绪') : _('尚未就绪')) ])
-	]);
-}
 
 return view.extend({
 	load: function() {
