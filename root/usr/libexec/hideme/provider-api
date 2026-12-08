@@ -20,6 +20,20 @@ check_curl() {
 		fail "curl lacks --pinnedpubkey support; refusing unpinned TLS"
 }
 
+passwall_proxy() {
+	local enabled port
+	enabled="$(uci -q get passwall.@global[0].localhost_proxy 2>/dev/null || true)"
+	port="$(uci -q get passwall.@global[0].tcp_node_socks_port 2>/dev/null || true)"
+	[ "$enabled" = "1" ] || fail "PassWall localhost proxy is not enabled"
+	case "$port" in
+		''|*[!0-9]*) fail "PassWall SOCKS5 port is missing or invalid" ;;
+	esac
+	[ "$port" -ge 1 ] 2>/dev/null && [ "$port" -le 65535 ] 2>/dev/null ||
+		fail "PassWall SOCKS5 port is out of range"
+	# socks5h delegates DNS resolution to PassWall, avoiding a direct DNS leak.
+	printf '%s' "socks5h://127.0.0.1:$port"
+}
+
 valid_server() {
 	# Enforce DNS label syntax and the exact provider suffix.
 	printf '%s\n' "$1" | awk -F. '
@@ -48,6 +62,7 @@ api_get() {
 		--connect-timeout 10 --max-time 30 \
 		--max-redirs 0 \
 		--pinnedpubkey "$API_PIN" \
+		--proxy "$(passwall_proxy)" \
 		"https://$API_HOST/$path"
 }
 
@@ -70,6 +85,7 @@ server_post() {
 			--connect-timeout 10 --max-time 30 \
 			--max-redirs 0 \
 			--cacert "$SERVER_CA" \
+			--proxy "$(passwall_proxy)" \
 			--header 'Content-Type: application/json' \
 			--request POST --data-binary @- \
 			--write-out '\n__HIDEME_HTTP_STATUS__%{http_code}' \
@@ -80,6 +96,7 @@ server_post() {
 			--connect-timeout 10 --max-time 30 \
 			--max-redirs 0 \
 			--cacert "$SERVER_CA" \
+			--proxy "$(passwall_proxy)" \
 			--header 'Content-Type: application/json' \
 			--request POST --data-binary @- \
 			"https://$host:432/v1.0.0/$endpoint"
