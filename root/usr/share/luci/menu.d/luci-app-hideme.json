@@ -1,14 +1,18 @@
 {
-	"admin/vpn/hideme": {
-		"title": "hide.me SOCKS5",
-		"order": 85,
-		"action": {
-			"type": "view",
-			"path": "hideme/overview"
-		},
-		"depends": {
-			"acl": [ "luci-app-hideme" ],
-			"uci": { "hideme": true }
-		}
-	}
+  "admin/vpn/hideme": {
+    "title": "hide.me 管理",
+    "order": 85,
+    "action": {
+      "type": "view",
+      "path": "hideme/overview"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-hideme"
+      ],
+      "uci": {
+        "hideme": true
+      }
+    }
+  }
 }
