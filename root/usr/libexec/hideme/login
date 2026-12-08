@@ -1,6 +1,6 @@
 #!/bin/sh
 # Non-interactive hide.me login adapter. Called only by the LuCI rpcd method.
-# No TTY, terminal input, password persistence, or credential logging.
+# Credentials are never logged or persisted; failures are returned as JSON.
 set -eu
 
 API=/usr/libexec/hideme/provider-api
@@ -9,18 +9,20 @@ TOKEN_FILE="$TOKEN_DIR/access-token"
 SERVER="$(uci -q get hideme.main.server || true)"
 
 fail() {
-	printf '%s\n' "hide.me login failed: $1" >&2
-	exit 1
+	# rpcd executable plugins must return a JSON object on stdout. Returning
+	# structured failure data (with exit status 0) lets LuCI display the cause.
+	printf '{"ok":false,"error":"%s"}\n' "$1"
+	exit 0
 }
 
-[ "$(id -u)" = 0 ] || fail "backend privilege check failed"
-[ -x "$API" ] || fail "provider transport unavailable"
+[ "$(id -u)" = 0 ] || fail "backend_unavailable"
+[ -x "$API" ] || fail "provider_unavailable"
 [ -n "$SERVER" ] || SERVER="any.hideservers.net"
 case "$SERVER" in
 	any.hideservers.net|*.hideservers.net) ;;
-	*) fail "invalid provider hostname" ;;
+	*) fail "invalid_server" ;;
 esac
-[ -x /usr/bin/lua ] || fail "JSON runtime unavailable"
+[ -x /usr/bin/lua ] || fail "json_runtime_unavailable"
 
 host="${SERVER%%.*}"
 request="$(HIDEME_HOST="$host" /usr/bin/lua -e '
@@ -33,11 +35,11 @@ end
 if #obj.username > 256 or #obj.password > 1024 then os.exit(2) end
 io.write(json.stringify({domain="hide.me", host=os.getenv("HIDEME_HOST"),
   username=obj.username, password=obj.password}))
-')" || fail "username or password missing"
+')" || fail "missing_credentials"
 
 response="$(printf '%s' "$request" | "$API" server-post "$SERVER" accessToken)" || {
 	unset request
-	fail "provider authentication request failed"
+	fail "authentication_request_failed"
 }
 unset request
 
@@ -48,19 +50,19 @@ if type(value) ~= "string" or value == "" or value:find("[^A-Za-z0-9._~+/=-]") t
 io.write(value)
 ')" || {
 	unset response
-	fail "provider returned an invalid token response"
+	fail "invalid_token_response"
 }
 unset response
 
 umask 077
-mkdir -p "$TOKEN_DIR"
-chmod 700 "$TOKEN_DIR"
-tmp="$(mktemp "$TOKEN_DIR/.access-token.XXXXXX")" || fail "cannot create protected token file"
+mkdir -p "$TOKEN_DIR" || fail "token_storage_failed"
+chmod 700 "$TOKEN_DIR" || fail "token_storage_failed"
+tmp="$(mktemp "$TOKEN_DIR/.access-token.XXXXXX")" || fail "token_storage_failed"
 trap 'rm -f "$tmp"' EXIT HUP INT TERM
-chmod 600 "$tmp"
-printf '%s' "$token" >"$tmp"
+chmod 600 "$tmp" || fail "token_storage_failed"
+printf '%s' "$token" >"$tmp" || fail "token_storage_failed"
 unset token
-mv -f "$tmp" "$TOKEN_FILE"
+mv -f "$tmp" "$TOKEN_FILE" || fail "token_storage_failed"
 trap - EXIT HUP INT TERM
-chmod 600 "$TOKEN_FILE"
+chmod 600 "$TOKEN_FILE" || fail "token_storage_failed"
 printf '%s\n' '{"ok":true,"message":"hide.me authentication successful"}'
