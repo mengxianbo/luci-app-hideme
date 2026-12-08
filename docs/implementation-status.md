@@ -19,3 +19,15 @@ This scaffold does not claim to connect to hide.me. The service refusing to star
 4. Atomic activation: install and verify every protection before opening the SOCKS listener; tear down in reverse order on any error.
 
 No scripts in this scaffold modify PassWall, OpenRung, DHCP, global DNS, or the main default route.
+
+## HTTPS transport layer added
+
+A first provider transport primitive is now installed at `/usr/libexec/hideme/provider-api`:
+
+- Public server-list requests are restricted to the audited path and use curl `--pinnedpubkey` with the upstream hide.me API pin.
+- Per-server authentication/connect requests are restricted to the two audited endpoints and use the bundled hide.me CA certificate.
+- Both paths require HTTPS/TLS 1.2+, disable redirect following, and enforce connection/overall timeouts.
+- The server API accepts JSON only through stdin; response bodies are returned to stdout for a future parser and are not logged.
+- Missing CA material, unsupported curl pinning, hostname validation failures, and TLS errors are fatal. There is no unpinned fallback.
+
+This is only a transport primitive. It does not yet implement credential prompting/storage, token parsing/refresh, dynamic WireGuard response validation, tunnel activation, or SOCKS5. The init service remains intentionally blocked and the package is not yet ready for use.
