@@ -50,13 +50,31 @@ function platformLabel(value) {
 	return labels[value] || value || _('读取失败');
 }
 
+function kernelProviderLabel(value) {
+	var labels = {
+		'host': _('宿主机内核'),
+		'guest': _('虚拟机内核'),
+		'local': _('本机内核')
+	};
+	return labels[value] || value || _('未知');
+}
+
+function capabilityLabel(value) {
+	var labels = {
+		'available': _('支持'),
+		'unavailable': _('不支持'),
+		'unknown': _('未知')
+	};
+	return labels[value] || value || _('未知');
+}
+
 function statusPanel(data) {
 	var rows = [
 		[ _('运行平台'), platformLabel(data && data.platform) ],
 		[ _('内核版本'), data && data.kernel || _('未知') ],
 		[ _('hide.me 账户'), data && data.logged_in ? _('已登录') : _('未登录') ],
 		[ _('WireGuard 工具'), data && data.wireguard_tools ? _('已安装') : _('未安装') ],
-		[ _('内核隧道能力'), data && data.wireguard_kernel_capability || _('请运行环境检测') ],
+		[ _('内核隧道能力'), data && data.wireguard_kernel_capability ? capabilityLabel(data.wireguard_kernel_capability) : _('请运行环境检测') ],
 		[ _('固定 SOCKS5 地址'), '127.0.0.1:44026' ],
 		[ _('VPN 服务'), data && data.service_ready ? _('已就绪') : _('尚未就绪') ]
 	];
@@ -103,10 +121,10 @@ function statusPanel(data) {
 						var lines = [
 							_('检测结果：') + (result && result.ok ? _('通过') : _('未通过')),
 							_('运行平台：') + platformLabel(result.platform),
-							_('内核来源：') + (result.kernel_provider || _('未知')),
+							_('内核来源：') + kernelProviderLabel(result.kernel_provider),
 							_('内核版本：') + (result.kernel || _('未知')),
-							_('WireGuard 工具：') + (result.wireguard_tools || _('未知')),
-							_('内核隧道能力：') + (result.wireguard_kernel_capability || _('未知'))
+							_('WireGuard 工具：') + (result.wireguard_tools === 'available' ? _('已安装') : result.wireguard_tools === 'missing' ? _('缺失') : _('未知')),
+							_('内核隧道能力：') + capabilityLabel(result.wireguard_kernel_capability)
 						];
 						ui.showModal(_('WireGuard 检测报告'), [
 							E('ul', {}, lines.map(function(line) { return E('li', {}, [ line ]); })),
@@ -118,7 +136,7 @@ function statusPanel(data) {
 							])
 						]);
 						callStatus().then(function(next) {
-							next.wireguard_kernel_capability = result.wireguard_kernel_capability || _('未知');
+							next.wireguard_kernel_capability = result.wireguard_kernel_capability || 'unknown';
 							var updated = statusPanel(next);
 							if (panel.parentNode)
 								panel.parentNode.replaceChild(updated, panel);
