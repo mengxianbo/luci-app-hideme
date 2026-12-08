@@ -20,17 +20,18 @@ For physical and QEMU/KVM environments:
 2. Otherwise, read the installed OpenWrt `kernel` package version.
 3. Refresh the configured package indexes and inspect the `kmod-wireguard` candidate's explicit `Depends: kernel (= ...)` metadata.
 4. Require an exact string match with the installed kernel package version. Missing metadata or any mismatch is a hard failure.
-5. Install `kmod-wireguard` and `wireguard-tools` through opkg without force flags. The package manager performs its own dependency validation.
-6. Load the module when `modprobe` is available and repeat the real interface probe.
+5. Parse the candidate package's explicit `Depends: kernel (= ...)` field and require an exact string match with the installed kernel package ABI. The candidate ABI and installed ABI are returned to LuCI for display.
+6. Install `kmod-wireguard` and `wireguard-tools` through opkg without force flags. The package manager performs its own dependency validation.
+7. Load the module when `modprobe` is available and repeat the real interface create/delete probe.
 
-For LXC, the helper never requests `kmod-wireguard`, never invokes `modprobe`, and never attempts to install a guest kernel module. It installs only `wireguard-tools`; the host must provide WireGuard and the container must have sufficient network namespace capabilities.
+For PVE LXC, `uname -r` is the shared host kernel release. The helper never requests `kmod-wireguard`, never invokes `modprobe`, and never attempts to install a guest kernel module. It installs only `wireguard-tools`, displays the host kernel release, and performs the same real interface create/delete test. That test proves the host kernel's WireGuard implementation is available to the container and that its network namespace has the required capabilities. Installing a host module from inside an LXC container is deliberately not attempted.
 
 ## Fail-closed guarantees
 
 - No bundled module tied to one device, kernel version, or ABI.
 - No ABI inference from `uname -r` alone.
 - No `--force-depends`, `--force-overwrite`, manual module insertion, or fallback to a different kernel package.
-- If the candidate's kernel dependency cannot be read or does not exactly match, installation stops.
+- If the candidate's kernel dependency cannot be read or does not exactly match, installation stops and LuCI reports the installed and candidate ABI values.
 - If the `wg` utility is missing or the real interface create/delete probe fails, service startup stops.
 - No SOCKS5 listener or VPN dataplane may be activated unless the complete routing and kill-switch checks also pass.
 - A missing host module or insufficient container capabilities in LXC is a hard failure.
