@@ -58,17 +58,14 @@ jobs:
           ./scripts/feeds update -a
           ./scripts/feeds install -a
 
-          # Register this repository as a local OpenWrt feed. Packages placed
-          # directly under package/ are not automatically exposed as build targets
-          # in the SDK; feed installation creates the canonical package/feeds target.
-          mkdir -p "${RUNNER_TEMP}/hideme-feed"
-          rsync -a --delete "${GITHUB_WORKSPACE}/" "${RUNNER_TEMP}/hideme-feed/luci-app-hideme/" \
+          # Place the package in the checked-out LuCI applications feed so
+          # the SDK's feed index discovers its luci.mk package definition.
+          mkdir -p feeds/luci/applications/luci-app-hideme
+          rsync -a --delete "${GITHUB_WORKSPACE}/" feeds/luci/applications/luci-app-hideme/ \
             --exclude '.git' --exclude '.github'
-          printf '\nsrc-link hideme %s\n' "${RUNNER_TEMP}/hideme-feed" >> feeds.conf
-          ./scripts/feeds update hideme
-          ./scripts/feeds install -p hideme luci-app-hideme
+          ./scripts/feeds install -p luci luci-app-hideme
 
-          PKG_DIR=package/feeds/hideme/luci-app-hideme
+          PKG_DIR=package/feeds/luci/luci-app-hideme
           test -f "$PKG_DIR/Makefile"
           test -f "$PKG_DIR/root/usr/libexec/hideme/provider-api"
           test -f "$PKG_DIR/root/usr/libexec/hideme/login"
@@ -84,7 +81,7 @@ jobs:
         run: |
           set -eux
           make defconfig
-          make package/feeds/hideme/luci-app-hideme/compile V=s
+          make package/feeds/luci/luci-app-hideme/compile V=s
 
       - name: Verify IPK output
         working-directory: ${{ runner.temp }}/openwrt-sdk
