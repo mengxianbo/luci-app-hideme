@@ -39,7 +39,6 @@ install_tools() {
 if [ "$PLATFORM" = "pve-lxc-or-lxc" ]; then
   echo "kernel_provider=host"
   echo "action=never-install-kernel-module-in-lxc"
-  "$OPKG" update || fail "package-index-update-failed"
   install_tools
   # The host kernel implementation and container capabilities are verified
   # by the mandatory interface create/delete probe in platform-check.
