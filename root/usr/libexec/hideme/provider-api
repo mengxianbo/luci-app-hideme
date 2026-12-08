@@ -21,14 +21,19 @@ check_curl() {
 }
 
 valid_server() {
-	case "$1" in
-		''|.*|*..*|*-|*-.*|*.-*) return 1 ;;
-		*.hideservers.net) ;;
-		*) return 1 ;;
-	esac
-	case "$1" in
-		*[!A-Za-z0-9.-]*) return 1 ;;
-	esac
+	# Enforce DNS label syntax and the exact provider suffix. This rejects
+	# leading/trailing hyphens, empty labels, overlong labels, and bad chars.
+	printf '%s\\n' "$1" | awk -F. '
+		NF < 3 || $NF != "net" || $(NF-1) != "hideservers" { exit 1 }
+		{
+			for (i = 1; i <= NF; i++) {
+				if (length($i) < 1 || length($i) > 63 ||
+				    $i !~ /^[A-Za-z0-9-]+$/ ||
+				    $i ~ /^-/ || $i ~ /-$/) exit 1
+			}
+		}
+		END { if (NF >= 3 && $NF == "net" && $(NF-1) == "hideservers") exit 0 }
+	' || return 1
 	return 0
 }
 
