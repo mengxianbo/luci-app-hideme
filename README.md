@@ -22,6 +22,10 @@ The plugin declares `wireguard-tools` as an automatic package dependency, so use
 
 See [runtime compatibility](docs/runtime-compatibility.md).
 
+## Chinese LuCI management interface
+
+The plugin provides a Simplified Chinese LuCI page for account login, runtime status, automatic WireGuard preparation, service settings, and the fixed PassWall SOCKS5 endpoint. Normal operation and environment checks are performed through the browser RPC interface; users do not need SSH or terminal commands. The page clearly reports that the VPN service is not ready until the isolated dataplane and kill-switch implementation is certified.
+
 ## Fixed local proxy endpoint
 
 | Setting | Value |
