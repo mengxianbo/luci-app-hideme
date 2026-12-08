@@ -6,7 +6,7 @@ LUCI_PKGARCH:=all
 
 PKG_NAME:=luci-app-hideme
 PKG_VERSION:=0.1.0
-PKG_RELEASE:=12
+PKG_RELEASE:=13
 
 include $(TOPDIR)/feeds/luci/luci.mk
 
