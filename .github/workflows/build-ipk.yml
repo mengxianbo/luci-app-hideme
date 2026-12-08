@@ -57,25 +57,34 @@ jobs:
           set -eux
           ./scripts/feeds update -a
           ./scripts/feeds install -a
-          mkdir -p package/luci-app-hideme
-          rsync -a --delete "${GITHUB_WORKSPACE}/" package/luci-app-hideme/ \
+
+          # Register this repository as a local OpenWrt feed. Packages placed
+          # directly under package/ are not automatically exposed as build targets
+          # in the SDK; feed installation creates the canonical package/feeds target.
+          mkdir -p "${RUNNER_TEMP}/hideme-feed"
+          rsync -a --delete "${GITHUB_WORKSPACE}/" "${RUNNER_TEMP}/hideme-feed/luci-app-hideme/" \
             --exclude '.git' --exclude '.github'
-          test -f package/luci-app-hideme/Makefile
-          test -f package/luci-app-hideme/root/usr/libexec/hideme/provider-api
-          test -f package/luci-app-hideme/root/usr/libexec/hideme/login
-          sh -n package/luci-app-hideme/root/etc/init.d/hideme
-          sh -n package/luci-app-hideme/root/usr/libexec/hideme/provider-api
-          sh -n package/luci-app-hideme/root/usr/libexec/hideme/login
-          sh -n package/luci-app-hideme/root/usr/libexec/rpcd/hideme
-          python3 -m json.tool package/luci-app-hideme/root/usr/share/rpcd/acl.d/luci-app-hideme.json >/dev/null
-          python3 -m json.tool package/luci-app-hideme/root/usr/share/luci/menu.d/luci-app-hideme.json >/dev/null
+          printf '\\nsrc-link hideme %s\\n' "${RUNNER_TEMP}/hideme-feed" >> feeds.conf
+          ./scripts/feeds update hideme
+          ./scripts/feeds install -p hideme luci-app-hideme
+
+          PKG_DIR=package/feeds/hideme/luci-app-hideme
+          test -f "$PKG_DIR/Makefile"
+          test -f "$PKG_DIR/root/usr/libexec/hideme/provider-api"
+          test -f "$PKG_DIR/root/usr/libexec/hideme/login"
+          sh -n "$PKG_DIR/root/etc/init.d/hideme"
+          sh -n "$PKG_DIR/root/usr/libexec/hideme/provider-api"
+          sh -n "$PKG_DIR/root/usr/libexec/hideme/login"
+          sh -n "$PKG_DIR/root/usr/libexec/rpcd/hideme"
+          python3 -m json.tool "$PKG_DIR/root/usr/share/rpcd/acl.d/luci-app-hideme.json" >/dev/null
+          python3 -m json.tool "$PKG_DIR/root/usr/share/luci/menu.d/luci-app-hideme.json" >/dev/null
 
       - name: Build luci-app-hideme
         working-directory: ${{ runner.temp }}/openwrt-sdk
         run: |
           set -eux
           make defconfig
-          make package/luci-app-hideme/compile V=s
+          make package/feeds/hideme/luci-app-hideme/compile V=s
 
       - name: Verify IPK output
         working-directory: ${{ runner.temp }}/openwrt-sdk
