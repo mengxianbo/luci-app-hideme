@@ -128,7 +128,8 @@ function statusPanel(data) {
 		\t\t\t\t\tresult.installed_kernel_abi ? _('当前内核包 ABI：') + result.installed_kernel_abi : null,
 		\t\t\t\t\tresult.candidate_kernel_abi ? _('候选 WireGuard 模块 ABI：') + result.candidate_kernel_abi : null,
 							_('WireGuard 工具：') + (result.wireguard_tools === 'available' ? _('已安装') : result.wireguard_tools === 'missing' ? _('缺失') : _('未知')),
-							_('内核隧道能力：') + capabilityLabel(result.wireguard_kernel_capability)
+							_('内核隧道能力：') + capabilityLabel(result.wireguard_kernel_capability),
+							result.error ? _('失败原因代码：') + result.error : null
 						];
 						ui.showModal(_('WireGuard 检测报告'), [
 							E('ul', {}, lines.filter(Boolean).map(function(line) { return E('li', {}, [ line ]); })),
