@@ -18,3 +18,7 @@ hide.me is the VPN service provider. This project is not an official hide.me pro
 ## Dependency licenses
 
 Runtime dependencies are distributed by their respective OpenWrt feeds and retain their own licenses. Their licenses must be included in the corresponding package metadata and source distributions as required by those projects.
+
+## Bundled hide.me CA certificate
+
+The file `root/etc/ssl/certs/hideme-root-ca.pem` is reproduced from the CA certificate embedded in the upstream `eventure/hide.client.routers` OpenWrt client (`openwrt/hidemevpn`). Preserve the upstream GPL-2.0 attribution for source-derived material. The certificate is used only as a trust anchor for the provider's server API; the adapter fails closed if the file is missing or TLS validation fails.
