@@ -29,3 +29,5 @@ define Package/luci-app-hideme/install
 	$(INSTALL_DIR) $(1)/www/luci-static/resources/view/hideme
 	$(INSTALL_DATA) ./root/www/luci-static/resources/view/hideme/overview.js $(1)/www/luci-static/resources/view/hideme/overview.js
 endef
+
+# call BuildPackage - OpenWrt buildroot signature
