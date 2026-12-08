@@ -95,3 +95,13 @@ The LuCI overview now provides a Simplified Chinese browser interface for accoun
 The status page deliberately reports the VPN service as not ready while the isolated dataplane and SOCKS activation adapters remain uncertified. The environment-check button may install missing userspace tools or a strictly ABI-matched kernel package through the configured OpenWrt feeds. It reports the platform, kernel release, tools availability, and actual interface capability result. A failed check leaves the service blocked.
 
 The browser dashboard is an operational UI scaffold, not a claim that connect/disconnect/reconnect are already functional. Those controls will be enabled only after the VPN lifecycle and kill-switch implementation is complete and tested.
+
+
+
+## Full dataplane hardening: provider configuration safety correction
+
+The provider negotiation adapter now emits the provider-assigned IPv4 and IPv6 interface addresses in the WireGuard interface stanza, explicitly sets `Table=off`, and combines dual-stack peer AllowedIPs into one directive. This prevents a future `wg-quick` activation from implicitly installing routes or changing the system default route. The provider adapter still does not bring the interface up.
+
+A static CI contract test now checks these invariants and verifies that provider negotiation itself does not add routes, rules, modify network UCI, or touch resolver configuration.
+
+**Still blocked:** provider API and per-server requests currently depend on the PassWall SOCKS proxy. This does not satisfy the intended independent control-plane bypass. No tunnel, policy routing, nftables kill switch, or SOCKS listener is enabled by this change. The init service remains fail-closed pending those components and live-device verification.
