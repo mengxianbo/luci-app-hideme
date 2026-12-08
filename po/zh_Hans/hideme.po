@@ -91,3 +91,6 @@ msgstr "hide.me 登录失败，请检查 LuCI RPC 服务和系统日志。"
 
 msgid "hide.me login RPC request failed. Check rpcd permissions and the hideme service."
 msgstr "hide.me 登录 RPC 请求失败，请检查 rpcd 权限和 hideme 服务。"
+
+msgid "hide.me login: backend privilege check failed."
+msgstr "hide.me 登录失败：后端权限检查未通过。"
