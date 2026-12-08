@@ -9,6 +9,12 @@ on:
       - 'po/**'
       - '.github/workflows/build-ipk.yml'
   workflow_dispatch:
+  pull_request:
+    paths:
+      - 'Makefile'
+      - 'root/**'
+      - 'po/**'
+      - '.github/workflows/build-ipk.yml'
 
 permissions:
   contents: read
