@@ -21,6 +21,9 @@ define Package/luci-app-hideme/install
 	$(INSTALL_BIN) ./root/usr/libexec/hideme/provider-api $(1)/usr/libexec/hideme/provider-api
 	$(INSTALL_BIN) ./root/usr/libexec/hideme/login $(1)/usr/libexec/hideme/login
 	$(INSTALL_BIN) ./root/usr/libexec/hideme/platform-check $(1)/usr/libexec/hideme/platform-check
+	# Enforce executable modes explicitly; SDK packaging must preserve these in the IPK.
+	chmod 0755 $(1)/etc/init.d/hideme $(1)/usr/libexec/rpcd/hideme
+	chmod 0755 $(1)/usr/libexec/hideme/provider-api $(1)/usr/libexec/hideme/login $(1)/usr/libexec/hideme/platform-check
 	$(INSTALL_DIR) $(1)/etc/ssl/certs
 	$(INSTALL_DATA) ./root/etc/ssl/certs/hideme-root-ca.pem $(1)/etc/ssl/certs/hideme-root-ca.pem
 	$(INSTALL_DIR) $(1)/usr/share/rpcd/acl.d
