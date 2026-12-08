@@ -92,6 +92,8 @@ jobs:
           sh -n "$PKG_DIR/root/usr/libexec/rpcd/hideme"
           python3 -m json.tool "$PKG_DIR/root/usr/share/rpcd/acl.d/luci-app-hideme.json" >/dev/null
           python3 -m json.tool "$PKG_DIR/root/usr/share/luci/menu.d/luci-app-hideme.json" >/dev/null
+          node --check "$PKG_DIR/root/www/luci-static/resources/view/hideme/overview.js"
+          msgfmt --check -o /dev/null "$PKG_DIR/po/zh_Hans/hideme.po"
 
       - name: Build luci-app-hideme
         working-directory: ${{ runner.temp }}/openwrt-sdk
