@@ -1,0 +1,82 @@
+#!/bin/sh
+# hide.me HTTPS transport primitives.
+# No request/response bodies or credentials are written to logs.
+set -eu
+
+API_HOST="api.hide.me"
+API_PIN="sha256//wFV2S+sEzTsi5WsueDIqm7xgu398q4prPQ/4EHARDLc="
+SERVER_CA="/etc/ssl/certs/hideme-root-ca.pem"
+CURL="\${CURL:-/usr/bin/curl}"
+
+fail() {
+	printf '%s\n' "hideme-provider-api: $1" >&2
+	exit 1
+}
+
+check_curl() {
+	[ -x "$CURL" ] || fail "curl is unavailable"
+	"$CURL" --version >/dev/null 2>&1 || fail "curl runtime check failed"
+	"$CURL" --help all 2>/dev/null | grep -q -- '--pinnedpubkey' ||
+		fail "curl lacks --pinnedpubkey support; refusing unpinned TLS"
+}
+
+valid_server() {
+	case "$1" in
+		''|.*|*..*|*-|*-.*|*.-*) return 1 ;;
+		*.hideservers.net) ;;
+		*) return 1 ;;
+	esac
+	case "$1" in
+		*[!A-Za-z0-9.-]*) return 1 ;;
+	esac
+	return 0
+}
+
+api_get() {
+	local path="$1"
+	[ "$path" = "v1/network/paid/en" ] ||
+		fail "API path is not allow-listed"
+	check_curl
+	"$CURL" --silent --show-error --fail \
+		--proto '=https' --tlsv1.2 \
+		--connect-timeout 10 --max-time 30 \
+		--max-redirs 0 \
+		--pinnedpubkey "$API_PIN" \
+		"https://$API_HOST/$path"
+}
+
+server_post() {
+	local host="$1"
+	local endpoint="$2"
+	valid_server "$host" || fail "invalid provider hostname"
+	case "$endpoint" in
+		accessToken|connect) ;;
+		*) fail "server API endpoint is not allow-listed" ;;
+	esac
+	[ -r "$SERVER_CA" ] || fail "hide.me server CA bundle is missing"
+	check_curl
+	# JSON request is read from stdin. Response is emitted only to stdout for
+	# a caller to parse; this helper never prints or logs it.
+	"$CURL" --silent --show-error --fail \
+		--proto '=https' --tlsv1.2 \
+		--connect-timeout 10 --max-time 30 \
+		--max-redirs 0 \
+		--cacert "$SERVER_CA" \
+		--header 'Content-Type: application/json' \
+		--request POST --data-binary @- \
+		"https://$host:432/v1.0.0/$endpoint"
+}
+
+case "\${1:-}" in
+	api-get)
+		[ "$#" -eq 2 ] || fail "usage: provider-api api-get v1/network/paid/en"
+		api_get "$2"
+		;;
+	server-post)
+		[ "$#" -eq 3 ] || fail "usage: provider-api server-post <server.hideservers.net> <accessToken|connect>"
+		server_post "$2" "$3"
+		;;
+	*)
+		fail "usage: provider-api {api-get|server-post} ..."
+		;;
+esac
