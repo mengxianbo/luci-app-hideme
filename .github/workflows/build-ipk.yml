@@ -59,8 +59,8 @@ jobs:
           ./scripts/feeds install -a
 
           # luci.mk copies root/ with cp -pR; normalize script modes before staging.
-          chmod 0755 "${GITHUB_WORKSPACE}/root/etc/init.d/hideme" "${GITHUB_WORKSPACE}/root/usr/libexec/rpcd/hideme" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/provider-api" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/login" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/platform-check" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/wireguard-prepare"
-          for f in root/etc/init.d/hideme root/usr/libexec/rpcd/hideme root/usr/libexec/hideme/provider-api root/usr/libexec/hideme/login root/usr/libexec/hideme/platform-check root/usr/libexec/hideme/wireguard-prepare; do
+          chmod 0755 "${GITHUB_WORKSPACE}/root/etc/init.d/hideme" "${GITHUB_WORKSPACE}/root/usr/libexec/rpcd/hideme" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/provider-api" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/login" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/platform-check" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/wireguard-prepare" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/provider-connect"
+          for f in root/etc/init.d/hideme root/usr/libexec/rpcd/hideme root/usr/libexec/hideme/provider-api root/usr/libexec/hideme/login root/usr/libexec/hideme/platform-check root/usr/libexec/hideme/wireguard-prepare root/usr/libexec/hideme/provider-connect; do
             test -x "${GITHUB_WORKSPACE}/$f"
           done
 
@@ -80,7 +80,7 @@ jobs:
           test -f "$PKG_DIR/Makefile"
           test -f "$PKG_DIR/root/usr/libexec/hideme/provider-api"
           test -f "$PKG_DIR/root/usr/libexec/hideme/login"
-          for f in etc/init.d/hideme usr/libexec/rpcd/hideme usr/libexec/hideme/provider-api usr/libexec/hideme/login usr/libexec/hideme/platform-check usr/libexec/hideme/wireguard-prepare; do
+          for f in etc/init.d/hideme usr/libexec/rpcd/hideme usr/libexec/hideme/provider-api usr/libexec/hideme/login usr/libexec/hideme/platform-check usr/libexec/hideme/wireguard-prepare usr/libexec/hideme/provider-connect; do
             test -x "$PKG_DIR/root/$f"
           done
           sh -n "$PKG_DIR/root/etc/init.d/hideme"
@@ -88,6 +88,7 @@ jobs:
           sh -n "$PKG_DIR/root/usr/libexec/hideme/login"
           sh -n "$PKG_DIR/root/usr/libexec/hideme/platform-check"
           sh -n "$PKG_DIR/root/usr/libexec/hideme/wireguard-prepare"
+          sh -n "$PKG_DIR/root/usr/libexec/hideme/provider-connect"
           sh -n "$PKG_DIR/root/usr/libexec/rpcd/hideme"
           python3 -m json.tool "$PKG_DIR/root/usr/share/rpcd/acl.d/luci-app-hideme.json" >/dev/null
           python3 -m json.tool "$PKG_DIR/root/usr/share/luci/menu.d/luci-app-hideme.json" >/dev/null
@@ -144,6 +145,7 @@ jobs:
               './usr/libexec/hideme/login',
               './usr/libexec/hideme/platform-check',
               './usr/libexec/hideme/wireguard-prepare',
+              './usr/libexec/hideme/provider-connect',
           }
           with tarfile.open(data_path, 'r:gz') as archive:
               members = {m.name: m for m in archive.getmembers()}
