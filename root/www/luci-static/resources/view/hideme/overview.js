@@ -63,7 +63,7 @@ return view.extend({
 				else
 					ui.addNotification(null, E(_('hide.me login failed. Check credentials and provider connectivity.')), 'error');
 			}).catch(function() {
-				password.formvalue(section_id, '');
+				document.getElementById(password.cbid(section_id)).value = '';
 				ui.addNotification(null, E(_('hide.me login request failed.')), 'error');
 			});
 		};
