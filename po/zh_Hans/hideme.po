@@ -1,0 +1,66 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\\n"
+"Content-Transfer-Encoding: 8bit\\n"
+"Language: zh_Hans\\n"
+"Plural-Forms: nplurals=1; plural=0;\\n"
+
+msgid "hide.me SOCKS5"
+msgstr "hide.me SOCKS5 代理"
+
+msgid "hide.me VPN SOCKS5"
+msgstr "hide.me VPN SOCKS5 代理"
+
+msgid "Independent hide.me WireGuard tunnel for a local PassWall SOCKS5 upstream. The service remains disabled until its fail-closed data plane is installed and verified."
+msgstr "为 PassWall 提供独立的 hide.me WireGuard 隧道和本机 SOCKS5 上游。只有在防泄漏数据通道安装并验证完成后，服务才允许启用。"
+
+msgid "hide.me account"
+msgstr "hide.me 账户"
+
+msgid "hide.me username"
+msgstr "hide.me 用户名"
+
+msgid "Used only for authentication. It is not saved in router configuration."
+msgstr "仅用于账户认证，不会保存到路由器配置中。"
+
+msgid "hide.me password"
+msgstr "hide.me 密码"
+
+msgid "Password is submitted only when you click Login. It is not saved in UCI or displayed after submission."
+msgstr "只有点击“登录”时才会提交密码。密码不会保存到 UCI 配置中，提交后也不会再次显示。"
+
+msgid "Login"
+msgstr "登录"
+
+msgid "Login to hide.me"
+msgstr "登录 hide.me"
+
+msgid "For account security, open LuCI over HTTPS before submitting credentials."
+msgstr "为保障账户安全，请先通过 HTTPS 打开 LuCI，再提交账户信息。"
+
+msgid "Enter your hide.me username and password."
+msgstr "请输入 hide.me 用户名和密码。"
+
+msgid "hide.me login successful. Access token stored securely."
+msgstr "hide.me 登录成功，访问令牌已安全保存。"
+
+msgid "hide.me login failed. Check credentials and provider connectivity."
+msgstr "hide.me 登录失败，请检查账户信息及服务商网络连接。"
+
+msgid "hide.me login request failed."
+msgstr "hide.me 登录请求失败。"
+
+msgid "Service settings"
+msgstr "服务设置"
+
+msgid "Enable service"
+msgstr "启用服务"
+
+msgid "Enabling is currently guarded by the runtime safety gate; no proxy listener will start until all security adapters are ready."
+msgstr "启用操作目前受运行环境安全检查保护；在所有安全组件准备就绪前，不会启动代理监听服务。"
+
+msgid "hide.me server"
+msgstr "hide.me 服务器"
+
+msgid "Provider server hostname. Fixed PassWall SOCKS5 endpoint: 127.0.0.1:44026. Current status: NOT READY."
+msgstr "服务商服务器主机名。供 PassWall 使用的固定 SOCKS5 地址：127.0.0.1:44026。当前状态：尚未就绪。"
