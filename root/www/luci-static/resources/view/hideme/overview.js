@@ -13,6 +13,19 @@ var callLogin = rpc.declare({
 	reject: true
 });
 
+function loginErrorMessage(code) {
+	var messages = {
+		missing_credentials: _('Enter your hide.me username and password.'),
+		provider_unavailable: _('hide.me login: provider transport is unavailable.'),
+		invalid_server: _('hide.me login: invalid provider server hostname.'),
+		json_runtime_unavailable: _('hide.me login: JSON runtime is unavailable.'),
+		authentication_request_failed: _('hide.me authentication failed. Check account details and provider connectivity.'),
+		invalid_token_response: _('hide.me returned an invalid authentication token.'),
+		token_storage_failed: _('hide.me login succeeded, but the access token could not be stored.')
+	};
+	return messages[code] || _('hide.me login failed. Check the LuCI RPC service and system log.');
+}
+
 return view.extend({
 	load: function() {
 		return uci.load('hideme');
@@ -49,6 +62,9 @@ return view.extend({
 		loginButton.onclick = function(ev, section_id) {
 			var user = username.formvalue(section_id);
 			var pass = password.formvalue(section_id);
+			var button = ev && (ev.currentTarget || ev.target);
+			var originalTitle = button ? button.value : null;
+
 			if (window.location.protocol !== 'https:') {
 				ui.addNotification(null, E(_('For account security, open LuCI over HTTPS before submitting credentials.')), 'warning');
 				return;
@@ -57,15 +73,31 @@ return view.extend({
 				ui.addNotification(null, E(_('Enter your hide.me username and password.')), 'warning');
 				return;
 			}
-			return callLogin(user, pass).then(function(res) {
+
+			if (button) {
+				button.disabled = true;
+				button.value = _('Logging in…');
+			}
+
+			function finish() {
 				password.formvalue(section_id, '');
-				if (res && res.ok)
+				if (button) {
+					button.disabled = false;
+					button.value = originalTitle || _('Login to hide.me');
+				}
+			}
+
+			return callLogin(user, pass).then(function(res) {
+				finish();
+				if (res && res.ok) {
 					ui.addNotification(null, E(_('hide.me login successful. Access token stored securely.')), 'info');
-				else
-					ui.addNotification(null, E(_('hide.me login failed. Check credentials and provider connectivity.')), 'error');
-			}).catch(function() {
-				document.getElementById(password.cbid(section_id)).value = '';
-				ui.addNotification(null, E(_('hide.me login request failed.')), 'error');
+				}
+				else {
+					ui.addNotification(null, E(loginErrorMessage(res && res.error)), 'error');
+				}
+			}, function() {
+				finish();
+				ui.addNotification(null, E(_('hide.me login RPC request failed. Check rpcd permissions and the hideme service.')), 'error');
 			});
 		};
 
