@@ -49,6 +49,10 @@ The repository was empty when development began. Initial project metadata and ar
 - Scope every firewall/routing rule to this package and remove only package-owned rules.
 - Do not redistribute provider assets outside the permissions of their license.
 
+## Runtime compatibility
+
+The LuCI control-plane IPK no longer hard-depends on `kmod-wireguard` or `wireguard-tools`, because kernel modules are firmware-ABI-specific and PVE LXC shares the host kernel. A runtime probe now checks for the `wg` userspace tool and the ability to create a WireGuard interface. Physical/QEMU guests require a matching local kernel module; PVE LXC requires WireGuard on the host plus sufficient container network capabilities. The LXC-safe userspace-tools package and complete VPN dataplane are still pending; service startup remains fail-closed. See [runtime compatibility](docs/runtime-compatibility.md).
+
 ## Target
 
-OpenWrt 24.10.x, LuCI (ucode), x86_64 initially.
+OpenWrt 24.10.x, LuCI (ucode), x86_64 initially. Intended execution models: physical x86_64, PVE QEMU/KVM guests, and PVE LXC (using the host kernel WireGuard implementation). See [runtime compatibility](docs/runtime-compatibility.md).
