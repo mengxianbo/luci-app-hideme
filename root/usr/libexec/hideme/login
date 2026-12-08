@@ -1,0 +1,55 @@
+#!/bin/sh
+# Interactive hide.me login. Stores only the access token, never the password.
+set -eu
+API=/usr/libexec/hideme/provider-api
+TOKEN_DIR=/etc/hideme
+TOKEN_FILE="$TOKEN_DIR/access-token"
+SERVER="$(uci -q get hideme.main.server || true)"
+fail() { printf '%s\n' "hideme-login: $1" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || fail "must be run as root"
+[ -x "$API" ] || fail "provider transport is not installed"
+[ -n "$SERVER" ] || SERVER="any.hideservers.net"
+case "$SERVER" in any.hideservers.net|*.hideservers.net) ;; *) fail "configured provider hostname is invalid" ;; esac
+[ -r /usr/share/libubox/jshn.sh ] || fail "OpenWrt JSON helper is unavailable"
+[ -x /usr/bin/lua ] || fail "Lua runtime is unavailable"
+. /usr/share/libubox/jshn.sh
+printf 'hide.me username: ' >/dev/tty
+IFS= read -r username </dev/tty || fail "could not read username"
+printf 'hide.me password: ' >/dev/tty
+stty -echo </dev/tty 2>/dev/null || true
+IFS= read -r password </dev/tty || { stty echo </dev/tty 2>/dev/null || true; fail "could not read password"; }
+stty echo </dev/tty 2>/dev/null || true
+printf '\n' >/dev/tty
+[ -n "$username" ] && [ -n "$password" ] || fail "username and password must not be empty"
+host="${SERVER%%.*}"
+json_init
+json_add_string domain "hide.me"
+json_add_string host "$host"
+json_add_string username "$username"
+json_add_string password "$password"
+request="$(json_dump)"
+unset username password
+response="$(printf '%s' "$request" | "$API" server-post "$SERVER" accessToken)" || { unset request; fail "provider authentication request failed"; }
+unset request
+token="$(printf '%s' "$response" | /usr/bin/lua -e '
+local json = require "luci.jsonc"
+local raw = io.read("*a")
+local value = json.parse(raw)
+if type(value) ~= "string" or value == "" then os.exit(1) end
+if value:find("[^A-Za-z0-9._~+/=-]") then os.exit(1) end
+io.write(value)
+')" || { unset response; fail "provider returned an invalid access-token response"; }
+unset response
+umask 077
+mkdir -p "$TOKEN_DIR"
+chmod 700 "$TOKEN_DIR"
+tmp="$(mktemp "$TOKEN_DIR/.access-token.XXXXXX")" || fail "cannot create protected token file"
+cleanup() { rm -f "$tmp"; }
+trap cleanup EXIT HUP INT TERM
+chmod 600 "$tmp"
+printf '%s' "$token" >"$tmp"
+unset token
+mv -f "$tmp" "$TOKEN_FILE"
+trap - EXIT HUP INT TERM
+chmod 600 "$TOKEN_FILE"
+printf '%s\n' "hide.me access token stored securely. Password was not saved."
