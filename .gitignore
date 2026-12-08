@@ -1,0 +1,9 @@
+/bin/
+*.ipk
+*.apk
+*.o
+*.so
+*.tar
+*.tar.gz
+*.log
+.DS_Store
