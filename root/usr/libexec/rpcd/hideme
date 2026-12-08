@@ -28,6 +28,7 @@ io.write(json.stringify({
   logged_in=env("HIDEME_TOKEN","0") == "1",
   wireguard_tools=env("HIDEME_WG","0") == "1",
   platform=env("HIDEME_PLATFORM","unknown"),
+  kernel=env("HIDEME_KERNEL","unknown"),
   proxy="127.0.0.1:44026",
   dataplane_ready=adapters and socks,
   service_ready=false,
@@ -67,7 +68,7 @@ io.write(json.stringify({
   wireguard_tools=data.wireguard_tools or "unknown",
   wireguard_kernel_capability=data.wireguard_kernel_capability or "unknown",
   error=data.error or nil
-}), "\\n")
+}))
 '
 	trap - EXIT HUP INT TERM
 	rm -f "$tmp"
