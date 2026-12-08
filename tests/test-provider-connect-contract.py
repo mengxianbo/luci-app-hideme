@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+"""Static safety contract for the provider negotiation adapter."""
+from pathlib import Path
+
+source = Path("root/usr/libexec/hideme/provider-connect").read_text()
+required = [
+    "Address=%s,%s",
+    "Table=off",
+    "AllowedIPs=0.0.0.0/0,::/0",
+    "chmod 600 \"$wgconf\"",
+    "unset private_key public_key",
+]
+for item in required:
+    assert item in source, f"missing required safety contract: {item}"
+
+# Provider negotiation must not activate interfaces or mutate host routing.
+for forbidden in ("wg-quick up", "ip route add", "ip rule add",
+                  "uci set network", "uci commit network",
+                  "resolv.conf", "uci set dhcp"):
+    assert forbidden not in source, f"provider negotiation must not perform: {forbidden}"
+
+api = Path("root/usr/libexec/hideme/provider-api").read_text()
+# This is an explicit known blocker until the control-plane bypass layer exists.
+assert '--proxy "$(passwall_proxy)"' in api, (
+    "provider transport changed: re-audit control-plane routing before enabling"
+)
+print("provider adapter static safety contract: PASS")
+print("control-plane PassWall dependency: KNOWN BLOCKER (service must remain disabled)")
