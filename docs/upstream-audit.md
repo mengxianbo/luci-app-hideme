@@ -40,3 +40,27 @@ Installing its netifd protocol unchanged would violate this project's requiremen
 ## Build status
 
 This audit does not mean the adapted implementation is complete. API compatibility, TLS certificate pinning, token lifecycle, server allocation, route policy, and SOCKS5 behavior must be implemented and tested before claiming a functional package.
+
+## Source-level findings (2026-12-08)
+
+The upstream `openwrt/hidemevpn` script was inspected beyond its README:
+
+1. `req_api()` calls `https://api.hide.me/<path>` using curl public-key pinning (`--pinnedpubkey`). The upstream pin is a provider-specific trust anchor and must be revalidated against current provider documentation/source before reuse; it must not silently fall back to unpinned TLS.
+2. The dynamic connection API uses HTTPS POST requests to `https://<server-host>:432/v1.0.0/accessToken` and `.../connect`. The request helper uses a bundled hide.me CA certificate and optional endpoint resolution override. The certificate and port are part of the provider protocol and require compatibility tests on the target curl TLS backend.
+3. The access-token request supports either username/password or an existing access token. The connection request sends the access token and a freshly generated WireGuard public key. The private key is generated locally with `wg genkey`; it is not sent to the API.
+4. A successful connection response includes peer public key, preshared key, keepalive, session token, endpoint IP/port, allowed IPs, and DNS values. The upstream code normalizes the keepalive value from nanoseconds to seconds.
+5. The upstream script requires both IPv4 and IPv6 address/DNS fields to be present. This project must validate response fields and address families explicitly rather than assuming every provider response is complete.
+6. The upstream script creates a temporary WireGuard configuration with mode-restricted permissions, applies it using `wg setconf`, then deletes the temporary file. The adapted implementation must also guarantee cleanup on every error and signal path.
+7. The upstream script logs the returned session token. This is not acceptable here: session tokens, access tokens, private keys, preshared keys, and full API response bodies must never enter logs.
+8. The upstream installer downloads and replaces its own script, writes netifd/LuCI/rpcd integration files, adds cron jobs, and restarts the network service. None of that installer behavior is to be used by this package.
+
+## Implementation gate before enabling connections
+
+The provider adapter must not be considered production-ready until all of the following are verified:
+
+- TLS verification and pinning fail closed on mismatch and on unsupported TLS backends.
+- API hostnames and endpoint IPs are validated before use; endpoint routing is installed as a narrow host route outside the tunnel, without modifying the main default route.
+- Authentication and refresh behavior is tested without printing credentials or response payloads.
+- The returned WireGuard configuration is parsed as data, validated, and applied without invoking the upstream netifd protocol.
+- SOCKS TCP and UDP traffic is confined to the dedicated tunnel policy and is blocked when the tunnel or policy is unavailable.
+- IPv4 and IPv6 leak tests pass, including tunnel-down, daemon restart, route deletion, and firewall reload scenarios.
