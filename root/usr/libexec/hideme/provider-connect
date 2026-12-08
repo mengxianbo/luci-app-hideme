@@ -37,16 +37,6 @@ cleanup() { rm -rf "$work"; }
 trap cleanup EXIT HUP INT TERM
 
 # Build the API request with a JSON encoder; token never appears in argv.
-make_request() {
-	HIDEME_HOST="$HOST" "$LUA" -e '
-local json = require "luci.jsonc"
-local token = io.read("*a")
-if token == "" then os.exit(2) end
-io.write(json.stringify({domain="hide.me", host=os.getenv("HIDEME_HOST"),
-  accessToken=token, publicKey=os.getenv("HIDEME_PUBLIC_KEY")}))
-' 
-}
-
 private_key="$(printf '\n' | "$WG" genkey 2>/dev/null)" || fail "private_key_generation_failed"
 case "$private_key" in
 	????????????????????????????????????????????????????????????)
@@ -183,8 +173,8 @@ local function cidr(v)
   end
   return addr
 end
-local ip4 = cidr(fields[7])
-local ip6 = cidr(fields[8])
+local ip4 = cidr(fields[6])
+local ip6 = cidr(fields[7])
 if not ip4 or not ip6 then os.exit(2) end
 local function ip_only(v)
   if v:find(":", 1, true) then
@@ -194,7 +184,7 @@ local function ip_only(v)
   end
   return true
 end
-if not ip_only(fields[4]) or not ip_only(fields[9]) or not ip_only(fields[10]) then os.exit(2) end
+if not ip_only(fields[4]) or not ip_only(fields[8]) or not ip_only(fields[9]) then os.exit(2) end
 local out = assert(io.open(output, "w"))
 out:write(table.concat({fields[1], fields[2], tostring(keepn), fields[4],
   tostring(port), fields[7], fields[8], fields[9], fields[10]}, "\n"), "\n")
