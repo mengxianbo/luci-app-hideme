@@ -67,6 +67,9 @@ io.write(json.stringify({
   kernel=data.kernel or "unknown",
   wireguard_tools=data.wireguard_tools or "unknown",
   wireguard_kernel_capability=data.wireguard_kernel_capability or "unknown",
+  kernel_release=data.kernel_release or data.kernel or "unknown",
+  installed_kernel_abi=data.installed_kernel_abi or nil,
+  candidate_kernel_abi=data.candidate_kernel_abi or nil,
   error=data.error or nil
 }))
 '
