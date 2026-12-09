@@ -36,7 +36,7 @@ case "$*" in
  "link show dev hideme0") [ -f "$TEST_STATE/iface" ] ;;
  "link add dev hideme0 type wireguard") touch "$TEST_STATE/iface" ;;
  "link delete dev hideme0") rm -f "$TEST_STATE/iface" "$TEST_STATE/tunnel4" ;;
- "-4 route get 198.51.100.20 mark 0x484e") echo "198.51.100.20 via 192.0.2.1 dev eth4 src 192.0.2.2" ;;
+ "-4 route get 198.51.100.20 mark 0x000000ff") echo "198.51.100.20 via 192.0.2.1 dev eth4 src 192.0.2.2" ;;
  "-4 route add unreachable default metric 42760 table 226") touch "$TEST_STATE/unreach4" ;;
  "-6 route add unreachable default metric 42760 table 226") touch "$TEST_STATE/unreach6" ;;
  "-4 rule add priority 10426 fwmark 0x484d/0xffffffff lookup 226") touch "$TEST_STATE/rule4" ;;
@@ -52,7 +52,7 @@ esac
 ''')
     executable(bindir/"wg",r'''#!/bin/sh
 echo "wg $*" >>"$TEST_LOG"
-case "$1" in setconf) cat "$3" >>"$TEST_LOG"; grep -q '^FwMark=0x484e$' "$3" ;; show) echo "0x484e" ;; *) exit 2 ;; esac
+case "$1" in setconf) cat "$3" >>"$TEST_LOG"; grep -q '^FwMark=0x000000ff$' "$3" ;; show) echo "0x000000ff" ;; *) exit 2 ;; esac
 ''')
     executable(bindir/"nft",r'''#!/bin/sh
 echo "nft $*" >>"$TEST_LOG"
@@ -71,7 +71,7 @@ case "$1" in list) [ -f "$TEST_STATE/nft" ] ;; -f) cat >>"$TEST_LOG"; touch "$TE
     tunnel_i=next(i for i,x in enumerate(lines) if "route add default dev hideme0" in x)
     assert nft_i<unreachable_i<iface_i<wg_i<tunnel_i
     assert any('meta mark 0x484d oifname != "hideme0" counter reject' in x for x in lines)
-    assert any("FwMark=0x484e" in x for x in lines)
+    assert any("FwMark=0x000000ff" in x for x in lines)
     pidfile=rundir/"socks.pid"; pidfile.write_text(str(os.getpid()))
     blocked=subprocess.run([str(STOP),str(rundir)],env=env,text=True,capture_output=True)
     assert blocked.returncode!=0 and "stop_socks_before_dataplane" in blocked.stderr
