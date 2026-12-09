@@ -1,0 +1,108 @@
+#!/bin/sh
+# Install the isolated hide.me IPv4 WireGuard dataplane. Not yet wired into init.
+set -eu
+umask 077
+IP="$(command -v ip 2>/dev/null || true)"
+WG="$(command -v wg 2>/dev/null || true)"
+NFT="$(command -v nft 2>/dev/null || true)"
+WGCONF="/var/run/hideme/wireguard.conf"
+IFACE="hideme0"
+TABLE="226"
+RULE_PRIORITY="10426"
+DATA_MARK="0x484d"
+OUTER_MARK="0x484e"
+UNREACHABLE_METRIC="42760"
+TUNNEL_METRIC="10"
+TMP_CONF=""
+fail() { echo "error=$1" >&2; exit 1; }
+[ "$(id -u)" = "0" ] || fail "must_be_root"
+[ -n "$IP" ] && [ -n "$WG" ] && [ -n "$NFT" ] || fail "dataplane_tools_missing"
+[ -s "$WGCONF" ] || fail "provider_wireguard_config_missing"
+[ "$(stat -c '%a' "$WGCONF" 2>/dev/null || echo invalid)" = "600" ] || fail "provider_wireguard_config_permissions_invalid"
+
+address_pair="$(sed -n 's/^Address=//p' "$WGCONF" | head -n 1)"
+ipv4_cidr="$(printf '%s\n' "$address_pair" | cut -d, -f1)"
+case "$ipv4_cidr" in *.*/*) ;; *) fail "provider_ipv4_tunnel_address_missing" ;; esac
+endpoint="$(sed -n 's/^Endpoint=//p' "$WGCONF" | head -n 1)"
+case "$endpoint" in
+  \[*\]*) fail "ipv6_wireguard_endpoint_not_supported" ;;
+  *:*) endpoint_ip="$(printf '%s\n' "$endpoint" | cut -d: -f1)"; endpoint_port="$(printf '%s\n' "$endpoint" | cut -d: -f2)" ;;
+  *) fail "provider_endpoint_invalid" ;;
+esac
+printf '%s\n' "$endpoint_ip" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' || fail "provider_endpoint_must_be_ipv4"
+case "$endpoint_port" in ''|*[!0-9]*) fail "provider_endpoint_port_invalid" ;; esac
+[ "$endpoint_port" -ge 1 ] && [ "$endpoint_port" -le 65535 ] || fail "provider_endpoint_port_invalid"
+
+"$IP" link show dev "$IFACE" >/dev/null 2>&1 && fail "hideme_interface_already_exists"
+"$IP" -4 rule show | grep -q "^$RULE_PRIORITY:" && fail "hideme_ipv4_rule_priority_in_use"
+"$IP" -6 rule show | grep -q "^$RULE_PRIORITY:" && fail "hideme_ipv6_rule_priority_in_use"
+[ -z "$("$IP" -4 route show table "$TABLE")" ] || fail "hideme_ipv4_route_table_not_empty"
+[ -z "$("$IP" -6 route show table "$TABLE")" ] || fail "hideme_ipv6_route_table_not_empty"
+"$NFT" list table inet hideme >/dev/null 2>&1 && fail "hideme_nft_table_already_exists"
+
+endpoint_route="$("$IP" -4 route get "$endpoint_ip" mark "$OUTER_MARK" 2>/dev/null)" || fail "wireguard_endpoint_wan_route_unavailable"
+case "$endpoint_route" in *"dev $IFACE"*) fail "wireguard_endpoint_route_loops_into_tunnel" ;; esac
+
+# Install kill switch before routes or interface. Scope is the exact data mark.
+"$NFT" -f - <<'NFT'
+add table inet hideme
+add chain inet hideme output { type filter hook output priority filter; policy accept; }
+add rule inet hideme output meta mark 0x484d oifname != "hideme0" counter reject
+NFT
+
+"$IP" -4 route add unreachable default metric "$UNREACHABLE_METRIC" table "$TABLE"
+"$IP" -6 route add unreachable default metric "$UNREACHABLE_METRIC" table "$TABLE"
+"$IP" -4 rule add priority "$RULE_PRIORITY" fwmark "$DATA_MARK/0xffffffff" lookup "$TABLE"
+"$IP" -6 rule add priority "$RULE_PRIORITY" fwmark "$DATA_MARK/0xffffffff" lookup "$TABLE"
+
+cleanup_failed_start() {
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    # Retain nftables guard, rules and unreachable routes on failure.
+    "$IP" link delete dev "$IFACE" >/dev/null 2>&1 || true
+    [ -z "$TMP_CONF" ] || rm -f "$TMP_CONF"
+  fi
+  exit "$rc"
+}
+trap cleanup_failed_start EXIT HUP INT TERM
+
+"$IP" link add dev "$IFACE" type wireguard
+TMP_CONF="$(mktemp /var/run/hideme/wg-setconf.XXXXXX)"
+chmod 600 "$TMP_CONF"
+awk '
+  /^\[Interface\]$/ { section="interface"; print; next }
+  /^\[Peer\]$/ {
+    if (section == "interface") print "FwMark=0x484e"
+    section="peer"; print; next
+  }
+  section == "interface" && /^(PrivateKey|ListenPort)=/ { print; next }
+  section == "peer" && /^(PublicKey|PresharedKey|AllowedIPs|Endpoint|PersistentKeepalive)=/ { print; next }
+  END { if (section == "interface") print "FwMark=0x484e" }
+' "$WGCONF" >"$TMP_CONF"
+grep -q '^PrivateKey=' "$TMP_CONF" || fail "wireguard_private_key_missing"
+grep -q '^PublicKey=' "$TMP_CONF" || fail "wireguard_peer_key_missing"
+grep -q '^Endpoint=' "$TMP_CONF" || fail "wireguard_peer_endpoint_missing"
+grep -q '^AllowedIPs=0.0.0.0/0,::/0$' "$TMP_CONF" || fail "wireguard_allowed_ips_unexpected"
+grep -q '^FwMark=0x484e$' "$TMP_CONF" || fail "wireguard_outer_mark_missing"
+
+"$WG" setconf "$IFACE" "$TMP_CONF"
+rm -f "$TMP_CONF"
+TMP_CONF=""
+"$IP" address add "$ipv4_cidr" dev "$IFACE"
+"$IP" link set mtu 1380 dev "$IFACE"
+"$IP" link set up dev "$IFACE"
+"$IP" -4 route add default dev "$IFACE" metric "$TUNNEL_METRIC" table "$TABLE"
+
+actual_mark="$("$WG" show "$IFACE" fwmark)"
+printf '%s\n' "$actual_mark" | grep -Eiq '^0x0*484e$' || fail "wireguard_outer_mark_readback_failed"
+"$IP" -4 route show table "$TABLE" | grep -q "default dev $IFACE" || fail "hideme_ipv4_tunnel_route_missing"
+"$IP" -6 route show table "$TABLE" | grep -q "unreachable default" || fail "hideme_ipv6_unreachable_route_missing"
+trap - EXIT HUP INT TERM
+echo "interface=$IFACE"
+echo "routing_table=$TABLE"
+echo "data_fwmark=$DATA_MARK"
+echo "wireguard_outer_fwmark=$OUTER_MARK"
+echo "ipv4_dataplane=installed"
+echo "ipv6_dataplane=blocked"
+echo "kill_switch=installed"
+echo "activation=not_certified"

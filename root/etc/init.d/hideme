@@ -21,7 +21,7 @@ load_config() {
 	config_get listen_port main listen_port "44026"
 	config_get routing_table main routing_table "226"
 	config_get fwmark main fwmark "0x484d"
-	config_get_bool ipv6 main ipv6 1
+	config_get_bool ipv6 main ipv6 0
 }
 
 valid_config() {

@@ -141,3 +141,19 @@ The next implementation should use a package-owned per-socket marking helper for
 - Do not enable IPv6 until the target has a usable IPv6 WAN route and the same marked-DNS, nftables, and packet-capture checks pass.
 
 This direction preserves the existing fail-closed release gate. It does not claim that the provider bypass, VPN tunnel, kill switch, or SOCKS5 dataplane is implemented.
+
+
+## First isolated dataplane implementation (not activated)
+
+The branch now contains a dedicated dataplane-start / dataplane-stop pair. The start helper:
+
+- Refuses a pre-existing interface, nftables table, routing table contents, or policy-rule priority.
+- Installs the inet hideme output guard before route or interface creation. Only packets carrying the exact 0x484d data mark are rejected when their output interface is not hideme0.
+- Installs IPv4 and IPv6 policy rules at priority 10426 and terminal unreachable default routes in table 226 before creating the interface.
+- Converts only validated WireGuard peer fields into wg setconf syntax and sets the WireGuard outer socket mark to 0x484e.
+- Configures only the provider IPv4 tunnel address and IPv4 tunnel default route. The marked IPv6 table remains unreachable.
+- On partial failure, removes a partially-created interface but deliberately retains the kill switch and fail-closed policy state.
+
+The stop helper refuses to tear down the dataplane while the SOCKS PID is alive. It removes the interface and policy state before deleting the package-owned nftables table. It never flushes unrelated firewall state.
+
+This is an implementation milestone, not activation or runtime certification. The init script continues to refuse service startup. The provider control-plane mark 0xff and outer WireGuard mark 0x484e still require real target nftables-counter and WAN packet-capture evidence; the current mock test cannot establish that. The target LXC3 also remains IPv6-disabled for this service.
