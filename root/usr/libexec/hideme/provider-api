@@ -28,6 +28,88 @@ check_curl() {
 		fail "curl lacks --pinnedpubkey support; refusing unpinned TLS"
 }
 
+marked_curl_address() {
+	local host="$1" port="$2" address="$3"
+	shift 3
+	printf '%s\n' "$address" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}
+
+valid_server() {
+	printf '%s\n' "$1" | awk -F. '
+		BEGIN { ok = 1 }
+		{
+			if (NF < 3 || $NF != "net" || $(NF-1) != "hideservers")
+				ok = 0
+			for (i = 1; i <= NF; i++) {
+				if (length($i) < 1 || length($i) > 63 ||
+				    $i !~ /^[A-Za-z0-9-]+$/ ||
+				    $i ~ /^-/ || $i ~ /-$/)
+					ok = 0
+			}
+		}
+		END { exit(ok ? 0 : 1) }
+	'
+}
+
+api_get() {
+	local path="$1"
+	[ "$path" = "v1/network/paid/en" ] || fail "API path is not allow-listed"
+	check_curl
+	marked_curl "$API_HOST" 443 --silent --show-error --fail \
+		--proto '=https' --tlsv1.2 \
+		--connect-timeout 10 --max-time 30 --max-redirs 0 \
+		--pinnedpubkey "$API_PIN" "https://$API_HOST/$path"
+}
+
+server_post() {
+	local host="$1" endpoint="$2" status_mode="${3:-body}" pinned_ip="${4:-}"
+	valid_server "$host" || fail "invalid provider hostname"
+	case "$endpoint" in accessToken|connect|disconnect) ;; *) fail "server API endpoint is not allow-listed" ;; esac
+	[ -r "$SERVER_CA" ] || fail "hide.me server CA bundle is missing"
+	check_curl
+	if [ "$status_mode" = "status" ]; then
+		marked_curl "$host" 432 --silent --show-error \
+			--proto '=https' --tlsv1.2 \
+			--connect-timeout 10 --max-time 30 --max-redirs 0 \
+			--cacert "$SERVER_CA" --header 'Content-Type: application/json' \
+			--request POST --data-binary @- \
+			--write-out '\\n__HIDEME_HTTP_STATUS__%{http_code}' \
+			"https://$host:432/v1.0.0/$endpoint"
+	else
+		marked_curl "$host" 432 --silent --show-error --fail \
+			--proto '=https' --tlsv1.2 \
+			--connect-timeout 10 --max-time 30 --max-redirs 0 \
+			--cacert "$SERVER_CA" --header 'Content-Type: application/json' \
+			--request POST --data-binary @- \
+			"https://$host:432/v1.0.0/$endpoint"
+	fi
+}
+
+case "$1" in
+	api-get)
+		[ "$#" -eq 2 ] || fail "usage: provider-api api-get v1/network/paid/en"
+		api_get "$2"
+		;;
+	server-post)
+		[ "$#" -eq 3 ] || fail "usage: provider-api server-post <server.hideservers.net> <accessToken|connect>"
+		server_post "$2" "$3"
+		;;
+	server-post-status)
+		[ "$#" -eq 3 ] || fail "usage: provider-api server-post-status <server.hideservers.net> <accessToken|connect|disconnect>"
+		server_post "$2" "$3" status
+		;;
+	server-post-status-pinned)
+		[ "$#" -eq 4 ] || fail "usage: provider-api server-post-status-pinned <server.hideservers.net> <connect|disconnect> <IPv4>"
+		server_post "$2" "$3" status "$4"
+		;;
+	*) fail "usage: provider-api {api-get|server-post} ..." ;;
+esac
+ ||
+		fail "invalid pinned provider address"
+	http_proxy= https_proxy= all_proxy= HTTP_PROXY= HTTPS_PROXY= ALL_PROXY= \
+		LD_PRELOAD="$MARK_LIB" "$CURL" --noproxy '*' \
+		--resolve "$host:$port:$address" "$@"
+}
+
 marked_curl() {
 	# Direct DNS queries use their own SO_MARK=0xff UDP socket. curl receives
 	# a numeric address pin and cannot invoke the system resolver.
@@ -37,11 +119,8 @@ marked_curl() {
 	if [ -z "$address" ]; then
 		address="$("$DNS_RESOLVE" "$host" 8.8.8.8 2>/dev/null | sed -n '1p')" || address=""
 	fi
-	printf '%s\n' "$address" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' ||
-		fail "marked DNS resolution failed"
-	http_proxy= https_proxy= all_proxy= HTTP_PROXY= HTTPS_PROXY= ALL_PROXY= \
-		LD_PRELOAD="$MARK_LIB" "$CURL" --noproxy '*' \
-		--resolve "$host:$port:$address" "$@"
+	[ -n "$address" ] || fail "marked DNS resolution failed"
+	marked_curl_address "$host" "$port" "$address" "$@"
 }
 
 valid_server() {
