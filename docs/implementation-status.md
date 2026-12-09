@@ -113,3 +113,16 @@ A static CI contract test now checks these invariants and verifies that provider
 The dynamic connect adapter validates provider-supplied endpoint, tunnel CIDR, and DNS literals using strict IPv4/IPv6 syntax and family/prefix checks before writing the WireGuard config. Validation is independent of the host routing table, so a valid IPv6 address is not rejected merely because the host currently lacks an IPv6 default route. Invalid, malformed, or family-mismatched addresses abort negotiation.
 
 This is input validation only. It does not certify provider response authenticity beyond the existing TLS checks, establish endpoint bypass, create a tunnel, or enable the SOCKS dataplane. Service startup remains blocked.
+
+## Upstream hide.me dynamic WireGuard contract cross-check
+
+The provider adapter was cross-checked against hide.me's published OpenWrt integration guide and the upstream `eventure/hide.client.routers` implementation. The documented dynamic flow sends a locally generated public key to the per-server `connect` endpoint; the provider returns a peer public key, preshared key, endpoint, assigned IPv4/IPv6 CIDRs, DNS IPv4/IPv6, a persistent-keepalive value, and a session token. The upstream OpenWrt client normalizes the keepalive field by removing a trailing nine-zero nanosecond suffix before writing the seconds value to WireGuard. Our adapter performs the same normalization and bounds the result to WireGuard's supported 0–65535 interval.
+
+The current adapter's expected JSON names and array positions match that upstream client: `endpoint.IP/Port`, `allowedIps[1..2]`, and `DNS[1..2]`. This is a source-code compatibility cross-check, not a live response capture and not proof that the provider's API contract cannot change.
+
+Remaining provider risks:
+- No real account/API transaction has been performed from the target OpenWrt build; TLS, API behavior, token refresh and response parsing remain unverified at runtime.
+- The adapter currently validates that `sessionToken` exists but does not yet persist it or implement a provider-side disconnect/release operation. That lifecycle must be resolved before repeated reconnects are considered production-ready.
+- hide.me's published OpenWrt guide states that free-plan WireGuard is available through its native clients, while static WireGuard configuration is Premium-only. This plugin relies on the dynamic authenticated API flow, not a static configuration download; free-account eligibility still requires an actual account test.
+
+The provider adapter remains negotiation-only. It must not activate the generated config, and the init service remains fail-closed until control-plane WAN bypass, isolated routing, kill switch, SOCKS5 and teardown behavior are implemented and device-tested.
