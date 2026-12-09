@@ -12,6 +12,7 @@
 #define _GNU_SOURCE
 #include <errno.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -22,10 +23,25 @@
 
 #define HIDEME_CONTROL_MARK 0x000000ffU
 
+static int configured_mark(uint32_t *mark)
+{
+    const char *value = getenv("HIDEME_SOCKET_MARK");
+    char *end = NULL;
+    unsigned long parsed;
+    if (!value || !*value) { *mark = HIDEME_CONTROL_MARK; return 0; }
+    if (value[0] == '-') return -1;
+    errno = 0;
+    parsed = strtoul(value, &end, 0);
+    if (errno || !end || *end || parsed > UINT32_MAX || parsed == 0) return -1;
+    *mark = (uint32_t)parsed;
+    return 0;
+}
+
 int socket(int domain, int type, int protocol)
 {
     long fd = syscall(SYS_socket, domain, type, protocol);
-    uint32_t mark = HIDEME_CONTROL_MARK;
+    uint32_t mark;
+    if (configured_mark(&mark) < 0) { errno = EINVAL; return -1; }
 
     if (fd < 0)
         return (int)fd;
