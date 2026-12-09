@@ -61,7 +61,7 @@ marked_curl() {
 	[ -n "$address" ] || fail "marked DNS resolution failed"
 	if [ -n "${HIDEME_RESOLVED_IP_FILE:-}" ]; then
 		umask 077
-		printf '%s\\n' "$address" >"$HIDEME_RESOLVED_IP_FILE" ||
+		printf '%s\n' "$address" >"$HIDEME_RESOLVED_IP_FILE" ||
 			fail "cannot record resolved provider address"
 	fi
 	marked_curl_address "$host" "$port" "$address" "$@"
