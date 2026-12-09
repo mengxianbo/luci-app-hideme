@@ -20,7 +20,7 @@ for item in required:
     assert item in source, f"missing required safety contract: {item}"
 
 # Provider negotiation must not activate interfaces or mutate host routing.
-for forbidden in ("wg-quick up", "ip route add", "ip rule add",
+for forbidden in ("wg-quick up", "ip route add", "ip route get", "ip rule add",
                   "uci set network", "uci commit network",
                   "resolv.conf", "uci set dhcp"):
     assert forbidden not in source, f"provider negotiation must not perform: {forbidden}"
