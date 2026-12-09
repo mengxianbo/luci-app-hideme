@@ -17,6 +17,9 @@ required = [
     "local function cidr(s, family)",
     "not cidr(t[6], 4) or not cidr(t[7], 6)",
     "provider_address_invalid",
+    'if #keep > 9 and keep:sub(-9) == "000000000" then keep = keep:sub(1, -10) end',
+    "keepn > 65535",
+    "sessionToken",
 ]
 for item in required:
     assert item in source, f"missing required safety contract: {item}"
