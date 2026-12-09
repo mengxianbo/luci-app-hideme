@@ -20,6 +20,14 @@ cleanup() {
 	trap - EXIT HUP INT TERM
 	if [ -n "$SOCKS_PID" ] && kill -0 "$SOCKS_PID" 2>/dev/null; then
 		kill -TERM "$SOCKS_PID" 2>/dev/null || true
+		grace=0
+		while kill -0 "$SOCKS_PID" 2>/dev/null && [ "$grace" -lt 10 ]; do
+			sleep 1
+			grace=$((grace + 1))
+		done
+		if kill -0 "$SOCKS_PID" 2>/dev/null; then
+			kill -KILL "$SOCKS_PID" 2>/dev/null || true
+		fi
 		wait "$SOCKS_PID" 2>/dev/null || true
 	fi
 	SOCKS_PID=""
