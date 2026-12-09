@@ -62,6 +62,8 @@ jobs:
           # OpenWrt musl build and target-device test remain separate gates.
           sudo env LD_PRELOAD="${RUNNER_TEMP}/libhideme-mark.so" \
             "${RUNNER_TEMP}/hideme-mark-check"
+          sudo env LD_PRELOAD="${RUNNER_TEMP}/libhideme-mark.so" HIDEME_SOCKET_MARK=0x484d HIDEME_EXPECT_MARK=0x484d \
+            "${RUNNER_TEMP}/hideme-mark-check"
           sudo install -m 0755 "${RUNNER_TEMP}/libhideme-mark.so" /tmp/libhideme-mark.so
           sudo python3 "${GITHUB_WORKSPACE}/tests/test-curl-socket-mark-runtime.py"
           sudo rm -f /tmp/libhideme-mark.so
