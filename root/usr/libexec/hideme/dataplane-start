@@ -91,13 +91,34 @@ awk '
   }
   section == "interface" && /^(PrivateKey|ListenPort)=/ { print; next }
   section == "peer" && /^(PublicKey|PresharedKey|AllowedIPs|Endpoint|PersistentKeepalive)=/ { print; next }
-  END { if (section == "interface") print "FwMark=0x484e" }
 ' "$WGCONF" >"$TMP_CONF"
 grep -q '^PrivateKey=' "$TMP_CONF" || fail "wireguard_private_key_missing"
 grep -q '^PublicKey=' "$TMP_CONF" || fail "wireguard_peer_key_missing"
 grep -q '^Endpoint=' "$TMP_CONF" || fail "wireguard_peer_endpoint_missing"
 grep -q '^AllowedIPs=0.0.0.0/0,::/0$' "$TMP_CONF" || fail "wireguard_allowed_ips_unexpected"
-grep -q '^FwMark=0x484e$' "$TMP_CONF" || fail "wireguard_outer_mark_missing"
+grep -q '^FwMark=0x000000ff
+"$WG" setconf "$IFACE" "$TMP_CONF"
+rm -f "$TMP_CONF"
+TMP_CONF=""
+"$IP" address add "$ipv4_cidr" dev "$IFACE"
+"$IP" link set mtu 1380 dev "$IFACE"
+"$IP" link set up dev "$IFACE"
+"$IP" -4 route add default dev "$IFACE" metric "$TUNNEL_METRIC" table "$TABLE"
+
+actual_mark="$("$WG" show "$IFACE" fwmark)"
+printf '%s\n' "$actual_mark" | grep -Eiq '^0x0*ff$' || fail "wireguard_outer_mark_readback_failed"
+"$IP" -4 route show table "$TABLE" | grep -q "default dev $IFACE" || fail "hideme_ipv4_tunnel_route_missing"
+"$IP" -6 route show table "$TABLE" | grep -q "unreachable default" || fail "hideme_ipv6_unreachable_route_missing"
+trap - EXIT
+echo "interface=$IFACE"
+echo "routing_table=$TABLE"
+echo "data_fwmark=$DATA_MARK"
+echo "wireguard_outer_fwmark=$OUTER_MARK"
+echo "ipv4_dataplane=installed"
+echo "ipv6_dataplane=blocked"
+echo "kill_switch=installed"
+echo "activation=not_certified"
+ "$TMP_CONF" || fail "wireguard_outer_mark_missing"
 "$WG" setconf "$IFACE" "$TMP_CONF"
 rm -f "$TMP_CONF"
 TMP_CONF=""
