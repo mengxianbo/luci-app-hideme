@@ -4,17 +4,23 @@
     "read": {
       "uci": [
         "hideme"
-      ]
+      ],
+      "ubus": {
+        "hideme": [
+          "status"
+        ]
+      }
     },
     "write": {
       "uci": [
         "hideme"
-      ]
-    },
-    "ubus": {
-      "hideme": [
-        "login"
-      ]
+      ],
+      "ubus": {
+        "hideme": [
+          "login",
+          "check"
+        ]
+      }
     }
   }
 }

@@ -1,0 +1,153 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\\n"
+"Content-Transfer-Encoding: 8bit\\n"
+"Language: zh_Hans\\n"
+"Plural-Forms: nplurals=1; plural=0;\\n"
+
+msgid "hide.me SOCKS5"
+msgstr "hide.me SOCKS5 代理"
+
+msgid "hide.me VPN SOCKS5"
+msgstr "hide.me VPN SOCKS5 代理"
+
+msgid "Independent hide.me WireGuard tunnel for a local PassWall SOCKS5 upstream. The service remains disabled until its fail-closed data plane is installed and verified."
+msgstr "为 PassWall 提供独立的 hide.me WireGuard 隧道和本机 SOCKS5 上游。只有在防泄漏数据通道安装并验证完成后，服务才允许启用。"
+
+msgid "hide.me account"
+msgstr "hide.me 账户"
+
+msgid "hide.me username"
+msgstr "hide.me 用户名"
+
+msgid "Used only for authentication. It is not saved in router configuration."
+msgstr "仅用于账户认证，不会保存到路由器配置中。"
+
+msgid "hide.me password"
+msgstr "hide.me 密码"
+
+msgid "Password is submitted only when you click Login. It is not saved in UCI or displayed after submission."
+msgstr "只有点击“登录”时才会提交密码。密码不会保存到 UCI 配置中，提交后也不会再次显示。"
+
+msgid "Login"
+msgstr "登录"
+
+msgid "Login to hide.me"
+msgstr "登录 hide.me"
+
+msgid "For account security, open LuCI over HTTPS before submitting credentials."
+msgstr "为保障账户安全，请先通过 HTTPS 打开 LuCI，再提交账户信息。"
+
+msgid "Enter your hide.me username and password."
+msgstr "请输入 hide.me 用户名和密码。"
+
+msgid "hide.me login successful. Access token stored securely."
+msgstr "hide.me 登录成功，访问令牌已安全保存。"
+
+msgid "hide.me login failed. Check credentials and provider connectivity."
+msgstr "hide.me 登录失败，请检查账户信息及服务商网络连接。"
+
+msgid "hide.me login request failed."
+msgstr "hide.me 登录请求失败。"
+
+msgid "Service settings"
+msgstr "服务设置"
+
+msgid "Enable service"
+msgstr "启用服务"
+
+msgid "Enabling is currently guarded by the runtime safety gate; no proxy listener will start until all security adapters are ready."
+msgstr "启用操作目前受运行环境安全检查保护；在所有安全组件准备就绪前，不会启动代理监听服务。"
+
+msgid "hide.me server"
+msgstr "hide.me 服务器"
+
+msgid "Provider server hostname. Fixed PassWall SOCKS5 endpoint: 127.0.0.1:44026. Current status: NOT READY."
+msgstr "服务商服务器主机名。供 PassWall 使用的固定 SOCKS5 地址：127.0.0.1:44026。当前状态：尚未就绪。"
+
+msgid "Logging in…"
+msgstr "正在登录…"
+
+msgid "hide.me authentication failed. Check account details and provider connectivity."
+msgstr "hide.me 认证失败，请检查账户信息及服务商网络连接。"
+
+msgid "hide.me login: provider transport is unavailable."
+msgstr "hide.me 登录失败：服务商通信组件不可用。"
+
+msgid "hide.me login: invalid provider server hostname."
+msgstr "hide.me 登录失败：服务器主机名无效。"
+
+msgid "hide.me login: JSON runtime is unavailable."
+msgstr "hide.me 登录失败：JSON 运行环境不可用。"
+
+msgid "hide.me returned an invalid authentication token."
+msgstr "hide.me 返回的认证令牌无效。"
+
+msgid "hide.me login succeeded, but the access token could not be stored."
+msgstr "hide.me 认证成功，但访问令牌保存失败。"
+
+msgid "hide.me login failed. Check the LuCI RPC service and system log."
+msgstr "hide.me 登录失败，请检查 LuCI RPC 服务和系统日志。"
+
+msgid "hide.me login RPC request failed. Check rpcd permissions and the hideme service."
+msgstr "hide.me 登录 RPC 请求失败，请检查 rpcd 权限和 hideme 服务。"
+
+msgid "hide.me login: backend privilege check failed."
+msgstr "hide.me 登录失败：后端权限检查未通过。"
+
+msgid "hide.me 管理"
+msgstr "hide.me 管理"
+
+msgid "hide.me VPN 管理"
+msgstr "hide.me VPN 管理"
+
+msgid "通过中文网页界面管理 hide.me 账户和独立 WireGuard SOCKS5 服务。日常操作不需要 SSH 或终端。"
+msgstr "通过中文网页界面管理 hide.me 账户和独立 WireGuard SOCKS5 服务。日常操作不需要 SSH 或终端。"
+
+msgid "运行状态"
+msgstr "运行状态"
+
+msgid "账户登录"
+msgstr "账户登录"
+
+msgid "账户状态："
+msgstr "账户状态："
+
+msgid "运行平台："
+msgstr "运行平台："
+
+msgid "内核来源："
+msgstr "内核来源："
+
+msgid "内核版本："
+msgstr "内核版本："
+
+msgid "WireGuard 工具："
+msgstr "WireGuard 工具："
+
+msgid "内核隧道能力："
+msgstr "内核隧道能力："
+
+msgid "VPN 服务："
+msgstr "VPN 服务："
+
+msgid "自动检测并准备 WireGuard"
+msgstr "自动检测并准备 WireGuard"
+
+msgid "WireGuard 环境检测"
+msgstr "WireGuard 环境检测"
+
+msgid "WireGuard 检测报告"
+msgstr "WireGuard 检测报告"
+
+msgid "当前版本正在完善 VPN 数据通道和防泄漏保护。完成验证前不会启动代理，也不会回落到普通 WAN。"
+msgstr "当前版本正在完善 VPN 数据通道和防泄漏保护。完成验证前不会启动代理，也不会回落到普通 WAN。"
+
+msgid "正在识别运行环境、检查并自动准备 WireGuard 组件。此过程可能需要下载软件包，请稍候。"
+msgstr "正在识别运行环境、检查并自动准备 WireGuard 组件。此过程可能需要下载软件包，请稍候。"
+
+msgid "检测未通过，VPN 服务将保持关闭，不会使用 WAN 作为备用出口。"
+msgstr "检测未通过，VPN 服务将保持关闭，不会使用 WAN 作为备用出口。"
+
+msgid "将此地址添加到 PassWall 作为 SOCKS5 上游节点。仅监听本机回环地址，不对 LAN 或 WAN 开放。"
+msgstr "将此地址添加到 PassWall 作为 SOCKS5 上游节点。仅监听本机回环地址，不对 LAN 或 WAN 开放。"

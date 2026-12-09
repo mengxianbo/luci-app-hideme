@@ -1,15 +1,98 @@
 #!/bin/sh
-# rpcd plugin exposing only a credential-safe hide.me login operation.
+# rpcd plugin for credential-safe login and browser-based status/preflight.
 set -eu
+
+emit_status() {
+	enabled="$(uci -q get hideme.main.enabled 2>/dev/null || echo 0)"
+	[ "$enabled" = "1" ] || enabled=0
+	token="0"
+	[ -s /etc/hideme/access-token ] && token=1
+	wg="0"
+	command -v wg >/dev/null 2>&1 && wg=1
+	platform="physical-or-unknown"
+	if grep -Eqi 'lxc|lxcfs|/var/lib/lxc' /proc/1/cgroup /proc/1/mountinfo 2>/dev/null ||
+	   { [ -r /proc/1/environ ] && tr '\000' '\n' </proc/1/environ 2>/dev/null | grep -Eqi '^container=lxc$'; }; then
+		platform="pve-lxc-or-lxc"
+	elif grep -Eqi 'QEMU|KVM|Standard PC.*QEMU' /sys/class/dmi/id/sys_vendor /sys/class/dmi/id/product_name /sys/class/dmi/id/board_name 2>/dev/null; then
+		platform="qemu-kvm"
+	fi
+	HIDEME_ENABLED="$enabled" HIDEME_TOKEN="$token" HIDEME_WG="$wg" HIDEME_PLATFORM="$platform" HIDEME_KERNEL="$(uname -r 2>/dev/null || echo unknown)" \
+		/usr/bin/lua -e '
+local json = require "luci.jsonc"
+local function env(k, fallback) return os.getenv(k) or fallback end
+local adapters = io.open("/usr/libexec/hideme/dataplane-start", "r") ~= nil
+local socks = io.open("/usr/libexec/hideme/socks-start", "r") ~= nil
+io.write(json.stringify({
+  ok=true,
+  enabled=env("HIDEME_ENABLED","0") == "1",
+  logged_in=env("HIDEME_TOKEN","0") == "1",
+  wireguard_tools=env("HIDEME_WG","0") == "1",
+  platform=env("HIDEME_PLATFORM","unknown"),
+  kernel=env("HIDEME_KERNEL","unknown"),
+  proxy="127.0.0.1:44026",
+  dataplane_ready=adapters and socks,
+  service_ready=false,
+  state="not_ready",
+  message="VPN data plane and SOCKS5 activation are not yet certified"
+}))
+'
+}
+
+run_check() {
+	[ -x /usr/libexec/hideme/platform-check ] || {
+		printf '%s\n' '{"ok":false,"error":"wireguard_preparation_helper_missing"}'
+		return 0
+	}
+	mkdir -p /var/run/hideme
+	tmp="$(mktemp /var/run/hideme/ui-check.XXXXXX)"
+	trap 'rm -f "$tmp"' EXIT HUP INT TERM
+	if /usr/libexec/hideme/platform-check >"$tmp" 2>&1; then
+		result=1
+	else
+		result=0
+	fi
+	HIDEME_CHECK_OK="$result" HIDEME_CHECK_FILE="$tmp" /usr/bin/lua -e '
+local json = require "luci.jsonc"
+local f = assert(io.open(os.getenv("HIDEME_CHECK_FILE"), "r"))
+local data = {}
+for line in f:lines() do
+  local k, v = line:match("^([a-z_]+)=(.*)$")
+  if k then data[k] = v end
+end
+f:close()
+io.write(json.stringify({
+  ok=os.getenv("HIDEME_CHECK_OK") == "1",
+  platform=data.platform or "unknown",
+  kernel_provider=data.kernel_provider or "unknown",
+  kernel=data.kernel or "unknown",
+  wireguard_tools=data.wireguard_tools or "unknown",
+  wireguard_kernel_capability=data.wireguard_kernel_capability or "unknown",
+  error=data.error or nil
+}))
+'
+	trap - EXIT HUP INT TERM
+	rm -f "$tmp"
+}
+
 case "${1:-}" in
 	list)
-		printf '%s\n' '{"login":{"username":"String","password":"String"}}'
+		printf '%s\n' '{"login":{"username":"String","password":"String"},"status":{},"check":{}}'
 		;;
 	call)
-		[ "${2:-}" = "login" ] || exit 1
-		HIDEME_HOST="$(uci -q get hideme.main.server || echo any.hideservers.net)"
-		export HIDEME_HOST
-		exec /usr/libexec/hideme/login --rpc
+		case "${2:-}" in
+			login)
+				exec /usr/libexec/hideme/login --rpc
+				;;
+			status)
+				emit_status
+				;;
+			check)
+				run_check
+				;;
+			*)
+				exit 1
+				;;
+		esac
 		;;
 	*)
 		exit 1

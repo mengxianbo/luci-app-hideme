@@ -1,0 +1,88 @@
+#!/bin/sh
+# Runtime WireGuard preparation with strict OpenWrt kernel ABI matching.
+# Physical/QEMU: install only a kmod whose kernel dependency exactly matches
+# the installed kernel package. LXC: never install/load a kernel module.
+set -u
+
+PLATFORM="${1:-unknown}"
+IP="$(command -v ip 2>/dev/null || true)"
+OPKG="$(command -v opkg 2>/dev/null || true)"
+
+fail() {
+  echo "error=$1" >&2
+  exit 1
+}
+
+case "$PLATFORM" in
+  qemu-kvm|physical-or-unknown|pve-lxc-or-lxc) ;;
+  *) fail "unsupported-or-unknown-platform" ;;
+esac
+
+[ -n "$IP" ] || fail "iproute2-unavailable"
+[ -n "$OPKG" ] || fail "opkg-unavailable"
+
+probe_name="hmck$$"
+probe_wireguard() {
+  "$IP" link show dev "$probe_name" >/dev/null 2>&1 && return 1
+  "$IP" link add dev "$probe_name" type wireguard >/dev/null 2>&1 || return 1
+  "$IP" link delete dev "$probe_name" >/dev/null 2>&1 || return 1
+  return 0
+}
+
+install_tools() {
+  command -v wg >/dev/null 2>&1 && return 0
+  "$OPKG" update || fail "package-index-update-failed"
+  echo "action=install-wireguard-tools"
+  "$OPKG" install wireguard-tools || fail "wireguard-tools-install-failed"
+  command -v wg >/dev/null 2>&1 || fail "wg-tool-still-missing"
+}
+
+if [ "$PLATFORM" = "pve-lxc-or-lxc" ]; then
+  echo "kernel_provider=host"
+  echo "action=never-install-kernel-module-in-lxc"
+  install_tools
+  # The host kernel implementation and container capabilities are verified
+  # by the mandatory interface create/delete probe in platform-check.
+  echo "wireguard_prepare=userspace-ready-host-kernel-required"
+  exit 0
+fi
+
+echo "kernel_provider=local"
+if probe_wireguard; then
+  install_tools
+  echo "wireguard_prepare=kernel-already-available"
+  exit 0
+fi
+
+# Obtain the installed kernel package version and the candidate module's
+# explicit kernel ABI dependency. Never infer ABI from uname -r alone.
+installed_kernel="$("$OPKG" status kernel 2>/dev/null |
+  sed -n 's/^Version: //p' | head -n 1)"
+[ -n "$installed_kernel" ] || fail "installed-kernel-package-version-unavailable"
+
+"$OPKG" update || fail "package-index-update-failed"
+module_info="$("$OPKG" info kmod-wireguard 2>/dev/null || true)"
+[ -n "$module_info" ] || fail "matching-kmod-wireguard-not-found"
+
+module_kernel="$(printf '%s\n' "$module_info" |
+  sed -n 's/.*kernel (= \([^)]*\)).*/\1/p' | head -n 1)"
+[ -n "$module_kernel" ] || fail "kmod-kernel-abi-dependency-unavailable"
+[ "$module_kernel" = "$installed_kernel" ] || {
+  echo "installed_kernel_abi=$installed_kernel" >&2
+  echo "candidate_kernel_abi=$module_kernel" >&2
+  fail "kmod-wireguard-kernel-abi-mismatch"
+}
+
+echo "action=install-exact-abi-kmod-and-tools"
+# opkg dependency solver is a second independent ABI guard. No force flags.
+"$OPKG" install kmod-wireguard wireguard-tools ||
+  fail "exact-abi-wireguard-install-failed"
+
+if command -v modprobe >/dev/null 2>&1; then
+  modprobe wireguard || fail "wireguard-module-load-failed"
+fi
+command -v wg >/dev/null 2>&1 || fail "wg-tool-still-missing"
+probe_wireguard || fail "wireguard-kernel-interface-probe-failed"
+
+echo "wireguard_prepare=success"
+exit 0
