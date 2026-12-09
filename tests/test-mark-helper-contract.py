@@ -3,7 +3,7 @@
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
-src = (root / "src/hideme-mark-preload.c").read_text()
+src = (root / "native/hideme-mark-preload.c").read_text()
 check = (root / "tests/hideme-mark-check.c").read_text()
 
 for token in (
