@@ -43,6 +43,17 @@ case "$endpoint_port" in ''|*[!0-9]*) fail "provider_endpoint_port_invalid" ;; e
 [ -z "$("$IP" -6 route show table "$TABLE")" ] || fail "hideme_ipv6_route_table_not_empty"
 "$NFT" list table inet hideme >/dev/null 2>&1 && fail "hideme_nft_table_already_exists"
 
+# If PassWall is installed, require an explicit exact-mark return in both IPv4
+# output interception chains. Never assume masked matching or alter PassWall.
+if "$NFT" list table inet passwall >/dev/null 2>&1; then
+  for chain in PSW_OUTPUT_MANGLE PSW_OUTPUT_NAT; do
+    chain_rules="$("$NFT" list chain inet passwall "$chain" 2>/dev/null)" ||
+      fail "passwall_outer_mark_chain_missing_$chain"
+    printf "%s\\n" "$chain_rules" |
+      grep -Eiq "meta mark 0x0*484e(/0xffffffff)? return" ||
+      fail "passwall_outer_mark_bypass_missing_$chain"
+  done
+fi
 endpoint_route="$("$IP" -4 route get "$endpoint_ip" mark "$OUTER_MARK" 2>/dev/null)" || fail "wireguard_endpoint_wan_route_unavailable"
 case "$endpoint_route" in *"dev $IFACE"*) fail "wireguard_endpoint_route_loops_into_tunnel" ;; esac
 
