@@ -5,7 +5,8 @@ umask 077
 IP="$(command -v ip 2>/dev/null || true)"
 WG="$(command -v wg 2>/dev/null || true)"
 NFT="$(command -v nft 2>/dev/null || true)"
-WGCONF="/var/run/hideme/wireguard.conf"
+RUNDIR="/var/run/hideme"
+WGCONF="$RUNDIR/wireguard.conf"
 IFACE="hideme0"
 TABLE="226"
 RULE_PRIORITY="10426"
@@ -64,10 +65,10 @@ cleanup_failed_start() {
   fi
   exit "$rc"
 }
-trap cleanup_failed_start EXIT HUP INT TERM
+trap cleanup_failed_start EXIT
 
 "$IP" link add dev "$IFACE" type wireguard
-TMP_CONF="$(mktemp /var/run/hideme/wg-setconf.XXXXXX)"
+TMP_CONF="$(mktemp "$RUNDIR/wg-setconf.XXXXXX")"
 chmod 600 "$TMP_CONF"
 awk '
   /^\[Interface\]$/ { section="interface"; print; next }
