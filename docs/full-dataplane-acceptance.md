@@ -49,11 +49,11 @@ A successful SDK build is a packaging check only. A release is blocked until all
 
 ## PassWall control-plane bypass investigation
 
-The upstream PassWall source snapshot inspected during development uses an output-chain exemption matching the low byte of the packet mark (for example, nftables `meta mark and 0xff == 0xff`; the iptables implementation uses the equivalent `0xff/0xff` match). This is not a general guarantee for every installed PassWall release or local patch set.
+The upstream PassWall source snapshot inspected during development suggested a low-byte mark exemption, but the actual target-device rules must take precedence. On the collected LXC3 device, the installed nftables expressions are exact full-mark comparisons: `meta mark 0x000000ff` (without a mask) in the IPv4 output mangle/NAT chains and the IPv6 output mangle chain. Do not describe this device's rule as a low-byte match.
 
 Consequences for this package:
 
-- The configured package mark `0x484d` does **not** match that stock low-byte exemption (`0x4d` is not `0xff`).
+- The configured package mark `0x484d` does **not** equal the target device's exact exemption value `0x000000ff`.
 - Do not assume that setting `0x484d`, removing curl's SOCKS proxy, or resolving the provider hostname directly bypasses PassWall.
 - A possible exemption mark must be applied before PassWall's output interception and verified against the actual installed nftables/iptables rules. It must not collide with an unrelated policy-routing mark.
 - Even if PassWall interception is bypassed, a separate routing check must prove that API and WireGuard endpoint packets leave through the intended WAN path, not through hide.me's own tunnel or another proxy.
@@ -63,7 +63,7 @@ Acceptance evidence must include the actual installed PassWall version, `nft lis
 
 ## Candidate design for a narrowly scoped control-plane exemption (not implemented)
 
-The current upstream PassWall source inspected for this review creates its output route/mangle base chain at priority `mangle - 1` and returns packets whose low mark byte is `0xff` from its output interception chain. The package's existing `0x484d` mark is not an exemption.
+The target device runs `luci-app-passwall 25.4.1-r1`. Its `inet passwall` output mangle chain is a route hook at priority `mangle - 1`; its `PSW_OUTPUT_MANGLE` and `PSW_OUTPUT_NAT` chains return only packets whose complete mark equals `0x000000ff`. The IPv6 output mangle chain has the same exact-mark return. The package's existing `0x484d` mark is not an exemption.
 
 A candidate to test on the target image is a dedicated unprivileged service identity for provider API requests, with a package-owned nftables output base chain that matches only that identity and sets the low mark byte to `0xff` at a priority strictly earlier than the installed PassWall output chain. This would let the installed PassWall exemption rule see the mark without editing PassWall UCI or its files.
 
@@ -92,3 +92,19 @@ Required lifecycle for this plugin:
 - Clear the local session token after the release attempt and report remote release failure as a cleanup warning, not as proof of successful release. Retry semantics and provider-side idempotence have not been established.
 
 This contract is based on the upstream client's `DisconnectRequest` and `Client.Disconnect` implementation. It is source-level confirmation, not a live API transaction.
+
+
+## Target-device evidence: Openwrt-Lxc3 (2026-12-09)
+
+Read-only diagnostics were collected from the user's PVE LXC3 target. This is evidence for this specific device/configuration, not a universal PassWall contract.
+
+- OpenWrt 24.10.8, kernel `6.2.16-3-pve`, x86_64; installed package `luci-app-passwall 25.4.1-r1`.
+- PassWall is enabled and `localhost_proxy=1`; configured TCP node SOCKS port is `1070`.
+- Firewall uses nftables 1.1.1. The active `inet passwall` output route/mangle hook is at priority `mangle - 1`.
+- IPv4 `PSW_OUTPUT_MANGLE` and `PSW_OUTPUT_NAT` contain exact `meta mark 0x000000ff return` rules. IPv6 `PSW_OUTPUT_MANGLE_V6` also contains exact `meta mark 0x000000ff return`. These are full 32-bit mark comparisons, not masked low-byte comparisons.
+- The same output chains contain OpenRung's exact `meta mark 0x00004f52 return` guard. This is distinct from the `0x000000ff` exemption.
+- IPv4 policy routing has `fwmark 0x1 lookup 100`; table 100 has a local default route. The main IPv4 default route is via `10.10.13.1 dev eth4`. No IPv6 default route or global IPv6 address was present in the captured state.
+- The diagnostic output did not capture a hide.me process/socket mark, a route lookup to the actual provider API/WireGuard endpoints with mark `0xff`, or packet capture proving direct WAN egress. Therefore `SO_MARK=0xff` is a candidate to test, not a certified bypass.
+- Because the captured IPv6 state has no WAN default route, IPv6 control-plane connectivity cannot currently be certified. The plugin must explicitly disable IPv6 for its own service or fail closed until a separately validated IPv6 WAN path exists; it must not rely on an implicit fallback.
+
+Next acceptance test: create a disposable test socket that sets the complete mark to `0xff`, then verify its actual route to the resolved API and WireGuard endpoint addresses and capture packets on `eth4`. Also confirm the mark is visible to both the PassWall mangle and NAT output chains. Do not modify PassWall rules or UCI for this test.
