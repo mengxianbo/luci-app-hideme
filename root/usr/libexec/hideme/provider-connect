@@ -287,7 +287,7 @@ chmod 600 "$wgconf"
 session_tmp="$RUNDIR/.session.state.$"
 {
 	printf '%s\\n' "$SERVER" "$HOST" "$endpoint_ip" \\
-		"$(sed -n '5p' "$work/metadata")" "$(sed -n '10p' "$work/metadata")"
+		"432" "$(sed -n '10p' "$work/metadata")"
 } >"$session_tmp" || fail "provider_session_state_write_failed"
 chmod 600 "$session_tmp" || fail "provider_session_state_permissions_failed"
 mv -f "$session_tmp" "$RUNDIR/session.state" || fail "provider_session_state_commit_failed"
