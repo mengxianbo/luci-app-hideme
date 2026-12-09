@@ -1,0 +1,46 @@
+/*
+ * Disposable local verification for the hide.me SO_MARK interposer.
+ * No network connection is made.
+ */
+#include <stdint.h>
+#include <stdio.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#ifndef SO_MARK
+#define SO_MARK 36
+#endif
+
+static int check_family(int family)
+{
+    int fd = socket(family, SOCK_STREAM, 0);
+    uint32_t mark = 0;
+    socklen_t len = sizeof(mark);
+
+    if (fd < 0) {
+        perror("socket (SO_MARK interposer may have failed closed)");
+        return 1;
+    }
+    if (getsockopt(fd, SOL_SOCKET, SO_MARK, &mark, &len) < 0) {
+        perror("getsockopt(SO_MARK)");
+        close(fd);
+        return 1;
+    }
+    close(fd);
+
+    if (mark != 0x000000ffU) {
+        fprintf(stderr, "family %d: expected mark 0xff, got 0x%08x\n",
+                family, mark);
+        return 1;
+    }
+    printf("family %d: SO_MARK=0x%08x PASS\n", family, mark);
+    return 0;
+}
+
+int main(void)
+{
+    int failed = 0;
+    failed |= check_family(AF_INET);
+    failed |= check_family(AF_INET6);
+    return failed;
+}
