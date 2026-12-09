@@ -1,0 +1,76 @@
+#!/bin/sh
+# Start the hide.me SOCKS5 engine only after the isolated dataplane is proven ready.
+set -eu
+umask 077
+
+IP="$(command -v ip 2>/dev/null || true)"
+WG="$(command -v wg 2>/dev/null || true)"
+NFT="$(command -v nft 2>/dev/null || true)"
+SING_BOX="/usr/bin/sing-box"
+RUNDIR="/var/run/hideme"
+CONFIG="$RUNDIR/sing-box.json"
+TABLE="226"
+RULE_PRIORITY="10426"
+DATA_MARK="0x484d"
+OUTER_MARK="0x000000ff"
+LISTEN="127.0.0.1"
+PORT="44026"
+fail() { echo "error=$1" >&2; exit 1; }
+
+case "${1:-run}" in run|--check-only) ACTION="${1:-run}" ;; *) fail "usage: socks-start [--check-only]" ;; esac
+[ "$(id -u)" = 0 ] || fail "must_be_root"
+[ -n "$IP" ] && [ -n "$WG" ] && [ -n "$NFT" ] || fail "dataplane_tools_missing"
+[ -x "$SING_BOX" ] || fail "sing_box_unavailable"
+
+# Never create a listener unless both family policy paths and the nft guard
+# are already present. IPv6 deliberately remains terminal-unreachable.
+"$IP" link show dev hideme0 >/dev/null 2>&1 || fail "hideme_interface_missing"
+"$WG" show hideme0 fwmark 2>/dev/null | grep -Eiq '^0x0*ff$' || fail "wireguard_outer_mark_readback_failed"
+"$IP" -4 rule show | grep -Eiq "^$RULE_PRIORITY:.*fwmark 0x0*484d/0xffffffff.*lookup $TABLE" || fail "ipv4_policy_rule_missing"
+"$IP" -6 rule show | grep -Eiq "^$RULE_PRIORITY:.*fwmark 0x0*484d/0xffffffff.*lookup $TABLE" || fail "ipv6_policy_rule_missing"
+"$IP" -4 route show table "$TABLE" | grep -Eq "^default dev hideme0([[:space:]]|$)" || fail "ipv4_tunnel_route_missing"
+"$IP" -6 route show table "$TABLE" | grep -Eq "^unreachable default([[:space:]]|$)" || fail "ipv6_terminal_route_missing"
+"$NFT" list chain inet hideme output 2>/dev/null | grep -Fq 'meta mark 0x484d oifname != "hideme0" counter reject' || fail "kill_switch_rule_missing"
+
+mkdir -p "$RUNDIR"
+chmod 700 "$RUNDIR"
+tmp="$CONFIG.tmp.$$"
+trap 'rm -f "$tmp"' EXIT HUP INT TERM
+cat >"$tmp" <<'JSON'
+{
+  "log": {
+    "level": "warn"
+  },
+  "inbounds": [
+    {
+      "type": "socks",
+      "tag": "hideme-socks-in",
+      "listen": "127.0.0.1",
+      "listen_port": 44026,
+      "udp": true
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "direct",
+      "tag": "hideme-wg-out",
+      "routing_mark": 18509
+    }
+  ],
+  "route": {
+    "final": "hideme-wg-out"
+  }
+}
+JSON
+chmod 600 "$tmp"
+"$SING_BOX" check -c "$tmp" >/dev/null 2>&1 || fail "sing_box_config_invalid"
+mv -f "$tmp" "$CONFIG"
+trap - EXIT HUP INT TERM
+echo "socks_listen=$LISTEN:$PORT"
+echo "socks_udp=enabled"
+echo "outbound_mark=$DATA_MARK"
+echo "ipv4_outbound=hideme0"
+echo "ipv6_outbound=blocked"
+echo "config=$CONFIG"
+[ "$ACTION" = "--check-only" ] && exit 0
+exec "$SING_BOX" run -c "$CONFIG"
