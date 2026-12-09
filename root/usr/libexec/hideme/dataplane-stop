@@ -8,8 +8,10 @@ TABLE="226"
 RULE_PRIORITY="10426"
 DATA_MARK="0x484d"
 UNREACHABLE_METRIC="42760"
-RUNDIR="/var/run/hideme"
 fail() { echo "error=$1" >&2; exit 1; }
+[ "$#" -le 1 ] || fail "usage: dataplane-stop [runtime-dir]"
+RUNDIR="/var/run/hideme"
+[ "$#" -eq 1 ] && RUNDIR="$1"
 [ "$(id -u)" = "0" ] || fail "must_be_root"
 [ -n "$IP" ] && [ -n "$NFT" ] || fail "dataplane_tools_missing"
 if [ -s "$RUNDIR/socks.pid" ]; then
@@ -18,6 +20,7 @@ if [ -s "$RUNDIR/socks.pid" ]; then
   if kill -0 "$socks_pid" 2>/dev/null; then fail "stop_socks_before_dataplane"; fi
   rm -f "$RUNDIR/socks.pid"
 fi
+# Keep nftables protection until interface, policy rules and routes are gone.
 if "$IP" link show dev "$IFACE" >/dev/null 2>&1; then "$IP" link delete dev "$IFACE"; fi
 if "$IP" -4 rule show | grep -q "^$RULE_PRIORITY:"; then
   "$IP" -4 rule del priority "$RULE_PRIORITY" fwmark "$DATA_MARK/0xffffffff" lookup "$TABLE"
