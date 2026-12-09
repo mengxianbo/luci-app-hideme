@@ -77,3 +77,18 @@ This is a design hypothesis, not an implementation or a guarantee. Before adopti
 - Teardown removes only the package-owned chain and identity resources, including after firewall reload or interrupted startup.
 
 If any check fails or the installed PassWall build differs, keep provider transport blocked. Do not replace this with a broad root-UID exemption, a guessed `SO_MARK`, a direct `curl` call, or a blanket PassWall configuration change.
+
+
+## Provider session release contract (verified against upstream client source)
+
+The dynamic connect response's `sessionToken` is not decorative metadata. The hide.me Linux client constructs a provider-side disconnect request containing the selected server short name (`host`), `domain: "hide.me"`, and the session token, then POSTs it to the same resolved server endpoint at `/v1.0.0/disconnect`. The upstream request type rejects an empty session token. The router shell integration inspected in parallel does not implement this release operation, so it must not be treated as proof that the session is released.
+
+Required lifecycle for this plugin:
+
+- Keep the returned session token only in a root-owned, mode-0600 runtime file associated with that specific connection attempt. Never put it in UCI, LuCI status, process arguments, logs, or diagnostic output.
+- Record the exact provider host and resolved endpoint used for the successful connect; do not recompute a different host/IP during disconnect.
+- On orderly stop or failed activation after provider session creation, issue the allow-listed HTTPS POST disconnect request with `host`, `domain`, and `sessionToken`; validate the HTTP result without logging the body.
+- Local safety teardown must not depend on provider release succeeding: stop SOCKS, retain the kill switch, dismantle local routing/interface, and then make a bounded best-effort release attempt using the recorded endpoint. A remote API failure must never cause WAN fallback or leave local traffic unprotected.
+- Clear the local session token after the release attempt and report remote release failure as a cleanup warning, not as proof of successful release. Retry semantics and provider-side idempotence have not been established.
+
+This contract is based on the upstream client's `DisconnectRequest` and `Client.Disconnect` implementation. It is source-level confirmation, not a live API transaction.
