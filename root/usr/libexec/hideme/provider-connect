@@ -284,7 +284,7 @@ chmod 600 "$wgconf"
 
 # Persist the provider session tuple privately so orderly teardown can release
 # the exact session against the exact resolved endpoint. Never expose token.
-session_tmp="$RUNDIR/.session.state.$"
+session_tmp="$(mktemp "$RUNDIR/.session.state.XXXXXX")" || fail "provider_session_state_write_failed"
 {
 	printf '%s\\n' "$SERVER" "$HOST" "$endpoint_ip" \\
 		"432" "$(sed -n '10p' "$work/metadata")"
