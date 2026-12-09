@@ -58,6 +58,18 @@ fi
 
 WG="$(command -v wg 2>/dev/null || true)"
 if [ -n "$WG" ]; then WG_TOOLS="available"; else WG_TOOLS="missing"; fi
+
+# Prove that the packaged preload helper can set and read back the exact
+# control-plane mark on this target libc/kernel before any provider request.
+MARK_LIB="/usr/lib/hideme/libhideme-mark.so"
+MARK_CHECK="/usr/libexec/hideme/mark-check"
+if [ -r "$MARK_LIB" ] && [ -x "$MARK_CHECK" ] &&
+   LD_PRELOAD="$MARK_LIB" "$MARK_CHECK" >/dev/null 2>&1; then
+  CONTROL_SOCKET_MARK="available"
+else
+  CONTROL_SOCKET_MARK="unavailable"
+fi
+
 if [ "$PREPARE_STATUS" -eq 0 ] && probe_wireguard; then
   WG_KERNEL="available"
 else
@@ -70,6 +82,7 @@ printf 'kernel=%s\n' "$KERNEL"
 printf 'kernel_release=%s\n' "$KERNEL"
 printf 'wireguard_tools=%s\n' "$WG_TOOLS"
 printf 'wireguard_kernel_capability=%s\n' "$WG_KERNEL"
+printf 'control_socket_mark=%s\n' "$CONTROL_SOCKET_MARK"
 # Forward structured diagnostics for LuCI; redact no secrets because this
 # helper never handles provider credentials.
 while IFS= read -r line; do
@@ -78,7 +91,7 @@ while IFS= read -r line; do
   esac
 done <"$PREP_LOG"
 
-if [ "$PREPARE_STATUS" -ne 0 ] || [ "$WG_TOOLS" != "available" ] || [ "$WG_KERNEL" != "available" ]; then
+if [ "$PREPARE_STATUS" -ne 0 ] || [ "$WG_TOOLS" != "available" ] || [ "$WG_KERNEL" != "available" ] || [ "$CONTROL_SOCKET_MARK" != "available" ]; then
   exit 1
 fi
 exit 0
