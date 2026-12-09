@@ -111,8 +111,8 @@ jobs:
           set -eux
           ./scripts/feeds update -a
           ./scripts/feeds install -a
-          chmod 0755 "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/dns-resolve" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/mark-check" "${GITHUB_WORKSPACE}/root/etc/init.d/hideme" "${GITHUB_WORKSPACE}/root/usr/libexec/rpcd/hideme" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/provider-api" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/login" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/platform-check" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/wireguard-prepare" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/provider-connect"
-          for f in root/etc/init.d/hideme root/usr/libexec/rpcd/hideme root/usr/libexec/hideme/provider-api root/usr/libexec/hideme/login root/usr/libexec/hideme/platform-check root/usr/libexec/hideme/wireguard-prepare root/usr/libexec/hideme/provider-connect; do
+          chmod 0755 "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/dns-resolve" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/mark-check" "${GITHUB_WORKSPACE}/root/etc/init.d/hideme" "${GITHUB_WORKSPACE}/root/usr/libexec/rpcd/hideme" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/provider-api" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/login" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/platform-check" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/wireguard-prepare" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/provider-connect" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/provider-disconnect"
+          for f in root/etc/init.d/hideme root/usr/libexec/rpcd/hideme root/usr/libexec/hideme/provider-api root/usr/libexec/hideme/login root/usr/libexec/hideme/platform-check root/usr/libexec/hideme/wireguard-prepare root/usr/libexec/hideme/provider-connect root/usr/libexec/hideme/provider-disconnect; do
             test -x "${GITHUB_WORKSPACE}/$f"
           done
           mkdir -p feeds/luci/applications/luci-app-hideme
@@ -128,7 +128,7 @@ jobs:
           test -s "$PKG_DIR/root/usr/lib/hideme/libhideme-mark.so"
           test -x "$PKG_DIR/root/usr/libexec/hideme/dns-resolve"
           test -x "$PKG_DIR/root/usr/libexec/hideme/mark-check"
-          for f in etc/init.d/hideme usr/libexec/rpcd/hideme usr/libexec/hideme/provider-api usr/libexec/hideme/login usr/libexec/hideme/platform-check usr/libexec/hideme/wireguard-prepare usr/libexec/hideme/provider-connect; do
+          for f in etc/init.d/hideme usr/libexec/rpcd/hideme usr/libexec/hideme/provider-api usr/libexec/hideme/login usr/libexec/hideme/platform-check usr/libexec/hideme/wireguard-prepare usr/libexec/hideme/provider-connect usr/libexec/hideme/provider-disconnect; do
             test -x "$PKG_DIR/root/$f"
           done
           sh -n "$PKG_DIR/root/etc/init.d/hideme"
@@ -138,6 +138,8 @@ jobs:
           sh -n "$PKG_DIR/root/usr/libexec/hideme/platform-check"
           sh -n "$PKG_DIR/root/usr/libexec/hideme/wireguard-prepare"
           sh -n "$PKG_DIR/root/usr/libexec/hideme/provider-connect"
+          sh -n "$PKG_DIR/root/usr/libexec/hideme/provider-disconnect"
+          python3 "${GITHUB_WORKSPACE}/tests/test-provider-session-contract.py"
           sh -n "${GITHUB_WORKSPACE}/scripts/collect-passwall-diagnostics.sh"
           python3 "${GITHUB_WORKSPACE}/tests/test-provider-connect-contract.py"
           sh -n "$PKG_DIR/root/usr/libexec/rpcd/hideme"
@@ -194,6 +196,7 @@ jobs:
               './usr/libexec/hideme/platform-check',
               './usr/libexec/hideme/wireguard-prepare',
               './usr/libexec/hideme/provider-connect',
+              './usr/libexec/hideme/provider-disconnect',
               './usr/lib/hideme/libhideme-mark.so',
               './usr/libexec/hideme/mark-check',
               './usr/libexec/hideme/dns-resolve',
