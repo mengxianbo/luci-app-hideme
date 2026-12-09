@@ -72,6 +72,7 @@ case "$1" in list) [ -f "$TEST_STATE/nft" ] ;; -f) cat >>"$TEST_LOG"; touch "$TE
     assert nft_i<unreachable_i<iface_i<wg_i<tunnel_i
     assert any('meta mark 0x484d oifname != "hideme0" counter reject' in x for x in lines)
     assert any("FwMark=0x000000ff" in x for x in lines)
+    assert not any("FwMark=0x484e" in x for x in lines)
     pidfile=rundir/"socks.pid"; pidfile.write_text(str(os.getpid()))
     blocked=subprocess.run([str(STOP),str(rundir)],env=env,text=True,capture_output=True)
     assert blocked.returncode!=0 and "stop_socks_before_dataplane" in blocked.stderr
