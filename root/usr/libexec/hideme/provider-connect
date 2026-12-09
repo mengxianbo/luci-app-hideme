@@ -188,15 +188,46 @@ then
 	fail "provider_response_invalid"
 fi
 
-# Confirm endpoint and DNS addresses parse as IP destinations using iproute2.
+# Validate all provider-supplied addresses with iproute2 as well as the
+# response parser. "ip route get" is a read-only lookup: it does not install
+# routes or send packets. This rejects malformed literals that pass a
+# character-only regular expression.
+IP="$(command -v ip 2>/dev/null || true)"
+[ -n "$IP" ] || fail "iproute2_unavailable"
+
+validate_ip_literal() {
+	local family="$1" address="$2"
+	case "$family" in
+		4) "$IP" -4 route get "$address" >/dev/null 2>&1 ;;
+		6) "$IP" -6 route get "$address" >/dev/null 2>&1 ;;
+		*) return 1 ;;
+	esac
+}
+
+validate_cidr() {
+	local cidr="$1" address prefix family max
+	address="${cidr%/*}"
+	prefix="${cidr#*/}"
+	case "$address" in
+		*:* ) family=6; max=128 ;;
+		* ) family=4; max=32 ;;
+	esac
+	case "$prefix" in
+		''|*[!0-9]*) return 1 ;;
+	esac
+	[ "$prefix" -le "$max" ] 2>/dev/null || return 1
+	validate_ip_literal "$family" "$address"
+}
+
 endpoint_ip="$(sed -n '4p' "$work/metadata")"
 case "$endpoint_ip" in
-	*:* ) ip -6 route get "$endpoint_ip" >/dev/null 2>&1 || fail "provider_endpoint_unreachable" ;;
-	* ) ip -4 route get "$endpoint_ip" >/dev/null 2>&1 || fail "provider_endpoint_unreachable" ;;
+	*:* ) validate_ip_literal 6 "$endpoint_ip" || fail "provider_endpoint_invalid" ;;
+	* ) validate_ip_literal 4 "$endpoint_ip" || fail "provider_endpoint_invalid" ;;
 esac
-# DNS and assigned tunnel addresses are validated as IP literals by the
-# strict response parser; they are not required to be WAN-routable before
-# the tunnel exists.
+validate_cidr "$(sed -n '6p' "$work/metadata")" || fail "provider_ipv4_address_invalid"
+validate_cidr "$(sed -n '7p' "$work/metadata")" || fail "provider_ipv6_address_invalid"
+validate_ip_literal 4 "$(sed -n '8p' "$work/metadata")" || fail "provider_dns_ipv4_invalid"
+validate_ip_literal 6 "$(sed -n '9p' "$work/metadata")" || fail "provider_dns_ipv6_invalid"
 
 # Build a root-only WireGuard config. The caller must install its own
 # isolated policy routing and kill switch before applying this config.
