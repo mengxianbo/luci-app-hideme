@@ -19,7 +19,8 @@ for token in (
     assert token in src, f"missing fail-closed mark behavior: {token}"
 
 for token in ("getsockopt(fd, SOL_SOCKET, SO_MARK", "0x000000ffU",
-              "AF_INET", "AF_INET6"):
+              "AF_INET", "AF_INET6", "HIDEME_EXPECT_MARK",
+              "expected mark 0x%08x", "parsed == 0", "value[0] == '-'"):
     assert token in check, f"missing local mark readback: {token}"
 
 for forbidden in ("connect(", "execve(", "system(", "fork("):
