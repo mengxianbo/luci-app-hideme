@@ -39,9 +39,10 @@ static int configured_mark(uint32_t *mark)
 
 int socket(int domain, int type, int protocol)
 {
-    long fd = syscall(SYS_socket, domain, type, protocol);
+    long fd;
     uint32_t mark;
     if (configured_mark(&mark) < 0) { errno = EINVAL; return -1; }
+    fd = syscall(SYS_socket, domain, type, protocol);
 
     if (fd < 0)
         return (int)fd;
