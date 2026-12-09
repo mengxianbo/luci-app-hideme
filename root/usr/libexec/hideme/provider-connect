@@ -59,7 +59,7 @@ printf '%s' "$request" >"$work/connect.json"
 unset request
 
 # Capture HTTP status separately. TLS errors remain hard failures.
-if ! "$API" server-post-status "$SERVER" connect <"$work/connect.json" >"$work/connect.reply"; then
+if ! HIDEME_RESOLVED_IP_FILE="$work/server-api-ip" "$API" server-post-status "$SERVER" connect <"$work/connect.json" >"$work/connect.reply"; then
 	fail "connect_transport_failed"
 fi
 status="$(sed -n 's/^__HIDEME_HTTP_STATUS__\([0-9][0-9][0-9]\)$/\1/p' "$work/connect.reply" | tail -n 1)"
@@ -109,7 +109,7 @@ io.write(json.stringify({domain="hide.me", host=os.getenv("HIDEME_HOST"),
 		)" || fail "connect_retry_encoding_failed"
 		printf '%s' "$request" >"$work/connect-retry.json"
 		unset request
-		if ! "$API" server-post-status "$SERVER" connect <"$work/connect-retry.json" >"$work/connect.retry.reply"; then
+		if ! HIDEME_RESOLVED_IP_FILE="$work/server-api-ip" "$API" server-post-status "$SERVER" connect <"$work/connect-retry.json" >"$work/connect.retry.reply"; then
 			fail "connect_retry_transport_failed"
 		fi
 		status="$(sed -n 's/^__HIDEME_HTTP_STATUS__\([0-9][0-9][0-9]\)$/\1/p' "$work/connect.retry.reply" | tail -n 1)"
