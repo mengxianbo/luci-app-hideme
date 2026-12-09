@@ -7,6 +7,8 @@ on:
       - 'Makefile'
       - 'root/**'
       - 'po/**'
+      - 'tests/**'
+      - 'docs/**'
       - '.github/workflows/build-ipk.yml'
   workflow_dispatch:
   pull_request:
