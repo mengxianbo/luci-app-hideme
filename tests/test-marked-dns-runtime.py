@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Prove the marked DNS helper sends its real UDP query with SO_MARK=0xff."""
-import os, socket, struct, subprocess, threading, uuid
+import json, os, socket, subprocess, threading, uuid
 
 BIN = os.environ.get("HIDEME_DNS_RESOLVER", "/tmp/hideme-dns-resolve")
 
