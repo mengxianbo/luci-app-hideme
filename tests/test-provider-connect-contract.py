@@ -10,6 +10,10 @@ required = [
     "AllowedIPs=0.0.0.0/0,::/0",
     "chmod 600 \"$wgconf\"",
     "unset private_key public_key",
+    "validate_ip_literal()",
+    "validate_cidr()",
+    "validate_ip_literal 4",
+    "validate_ip_literal 6",
 ]
 for item in required:
     assert item in source, f"missing required safety contract: {item}"
