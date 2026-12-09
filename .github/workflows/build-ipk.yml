@@ -44,6 +44,17 @@ jobs:
             gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev \
             python3-setuptools rsync unzip zlib1g-dev file wget curl zstd
 
+      - name: Compile and statically verify SO_MARK helper
+        run: |
+          set -eux
+          cc -Wall -Wextra -Werror -fPIC -shared \
+            "${GITHUB_WORKSPACE}/src/hideme-mark-preload.c" \
+            -o "${RUNNER_TEMP}/libhideme-mark.so"
+          cc -Wall -Wextra -Werror \
+            "${GITHUB_WORKSPACE}/tests/hideme-mark-check.c" \
+            -o "${RUNNER_TEMP}/hideme-mark-check"
+          python3 "${GITHUB_WORKSPACE}/tests/test-mark-helper-contract.py"
+
       - name: Download and verify OpenWrt 24.10.8 x86/64 SDK
         env:
           SDK_FILE: openwrt-sdk-24.10.8-x86-64_gcc-13.3.0_musl.Linux-x86_64.tar.zst
