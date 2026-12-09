@@ -15,7 +15,9 @@ This branch is the single integration line for the complete hide.me SOCKS5 servi
 
 ## Non-negotiable control-plane constraint
 
-The current provider transport helper requires the PassWall local SOCKS proxy. That conflicts with the intended design where hide.me's own API and WireGuard transport must bypass PassWall. Do not remove that proxy requirement and call the result "bypass": transparent proxy rules can still intercept direct curl traffic. A dedicated, narrowly scoped control-plane identity/mark and explicit route/firewall exemption must be designed and verified on the target firmware before enabling provider requests.
+hide.me API and selected-server control traffic must bypass PassWall without depending on PassWall's local SOCKS listener and without editing PassWall configuration. The provider transport currently uses a dedicated SO_MARK preload helper with the target-specific full mark `0x000000ff`; marked DNS resolution is handled by a separate helper. The WireGuard outer UDP socket is configured with the same mark. This is an implementation path, not yet target-device certification.
+
+The exact mark must be checked against the installed PassWall output rules before any provider request or tunnel activation. If the mark cannot be applied/read back, DNS cannot be resolved through the marked resolver, the marked route does not select the intended WAN, or the installed PassWall rules differ, abort. Never fall back to PassWall SOCKS, the system resolver, or an unmarked WAN request.
 
 ## Current repository blockers (not certified)
 
@@ -49,35 +51,32 @@ A successful SDK build is a packaging check only. A release is blocked until all
 
 ## PassWall control-plane bypass investigation
 
-The upstream PassWall source snapshot inspected during development suggested a low-byte mark exemption, but the actual target-device rules must take precedence. On the collected LXC3 device, the installed nftables expressions are exact full-mark comparisons: `meta mark 0x000000ff` (without a mask) in the IPv4 output mangle/NAT chains and the IPv6 output mangle chain. Do not describe this device's rule as a low-byte match.
+The collected Openwrt-Lxc3 device uses exact full-mark comparisons: `meta mark 0x000000ff return` in IPv4 output mangle/NAT and IPv6 output mangle. This is not a low-byte masked comparison. The package's data-plane mark remains `0x484d`; it must not be confused with the control/outer mark `0x000000ff`.
 
-Consequences for this package:
+Current implementation in this branch:
+- Provider API curl sockets are launched with the SO_MARK preload helper and are required to pass a socket-mark readback check.
+- Provider hostname resolution uses the dedicated marked DNS resolver, then curl pins the resolved IPv4 address with `--resolve`.
+- WireGuard's outer socket mark is configured as `0x000000ff` and read back after interface setup.
+- The dataplane preflight requires the target PassWall chains to contain the exact full-mark return rule when PassWall is present.
 
-- The configured package mark `0x484d` does **not** equal the target device's exact exemption value `0x000000ff`.
-- Do not assume that setting `0x484d`, removing curl's SOCKS proxy, or resolving the provider hostname directly bypasses PassWall.
-- A possible exemption mark must be applied before PassWall's output interception and verified against the actual installed nftables/iptables rules. It must not collide with an unrelated policy-routing mark.
-- Even if PassWall interception is bypassed, a separate routing check must prove that API and WireGuard endpoint packets leave through the intended WAN path, not through hide.me's own tunnel or another proxy.
-- No control-plane bypass is implemented or certified yet. Keep the service disabled until a dedicated socket/identity marking design is implemented and tested on the supported OpenWrt/PassWall combination.
+These mechanisms have source and host-CI coverage, but they are not yet certified on the target OpenWrt/PVE device. The existing LXC3 route lookup to WAN is useful evidence only; it does not prove that a live provider socket has the mark, that the PassWall counters increment, or that packets reach the intended WAN interface.
 
-Acceptance evidence must include the actual installed PassWall version, `nft list ruleset` (or the active iptables-save output), the mark observed on a test socket, policy-rule lookup for both address families, and packet capture proving the provider API/WireGuard endpoint traffic exits WAN directly.
+Acceptance evidence must include the actual installed PassWall version and active rules, SO_MARK readback from the real provider process, marked DNS resolution, policy route lookup for actual provider API and WireGuard endpoint addresses, PassWall exemption counter increments, and packet capture proving direct WAN egress. Do not modify PassWall UCI/rules for this test.
 
-## Candidate design for a narrowly scoped control-plane exemption (not implemented)
+## Control-plane mark implementation and remaining proof
 
-The target device runs `luci-app-passwall 25.4.1-r1`. Its `inet passwall` output mangle chain is a route hook at priority `mangle - 1`; its `PSW_OUTPUT_MANGLE` and `PSW_OUTPUT_NAT` chains return only packets whose complete mark equals `0x000000ff`. The IPv6 output mangle chain has the same exact-mark return. The package's existing `0x484d` mark is not an exemption.
+The current implementation uses a per-process preload helper rather than a broad UID-based nftables exemption. The helper applies `setsockopt(SOL_SOCKET, SO_MARK, 0x000000ff)` to provider transport sockets and fails socket creation if the mark cannot be applied. The marked DNS resolver independently marks its DNS socket and returns a pinned address for curl. WireGuard's outer socket uses `FwMark=0x000000ff`.
 
-A candidate to test on the target image is a dedicated unprivileged service identity for provider API requests, with a package-owned nftables output base chain that matches only that identity and sets the complete packet mark to `0x000000ff` at a priority strictly earlier than the installed PassWall output chain (the collected target uses `mangle - 1`, so a candidate priority is `mangle - 2`, subject to on-device validation). This would let the installed PassWall exemption rule see the mark without editing PassWall UCI or its files.
+This is intentionally scoped to hide.me control traffic and the WireGuard outer transport. It must not be exported globally or applied to LuCI, PassWall, OpenRung, or unrelated services. The dedicated SOCKS outbound uses a different data mark, `0x484d`, and must route only through the hide.me policy table.
 
-This is a design hypothesis, not an implementation or a guarantee. Before adopting it, prove all of the following on each supported PassWall/nftables combination:
+Still required on each supported target:
+- Confirm the installed PassWall chains and full-mark exemption match the device under test.
+- Read back SO_MARK from a real provider transport socket and verify marked DNS queries.
+- Confirm actual API and WireGuard endpoint route lookups select the intended WAN.
+- Observe PassWall exemption counters increment and capture packets on the WAN interface.
+- Verify no IPv6 control/data traffic escapes when the target has no IPv6 WAN route; keep IPv6 disabled or blocked until separately accepted.
 
-- The installed PassWall output chain priority and exact exemption expression match the inspected source; do not infer them from upstream alone.
-- The package-owned chain is ordered before PassWall's output chain and marks only the dedicated provider identity, not all root traffic.
-- The mark does not collide with mwan3, other policy-routing users, or other mark fields; inspect all active `ip rule` and nftables/iptables mark consumers.
-- DNS packets and both TCP/UDP provider connections inherit the intended mark, and the API plus WireGuard endpoint actually leave the intended WAN interface.
-- The provider process cannot access or modify unrelated configuration; token/request handling remains protected while running under the dedicated identity.
-- Teardown removes only the package-owned chain and identity resources, including after firewall reload or interrupted startup.
-
-If any check fails or the installed PassWall build differs, keep provider transport blocked. Do not replace this with a broad root-UID exemption, a guessed `SO_MARK`, a direct `curl` call, or a blanket PassWall configuration change.
-
+If any check fails, keep provider transport and service activation blocked. Do not fall back to PassWall SOCKS or unmarked system DNS.
 
 ## Provider session release contract (verified against upstream client source)
 
@@ -127,23 +126,24 @@ Interpretation and limits:
 - IPv6 is currently unavailable for this destination because there is no usable IPv6 route. The plugin must disable IPv6 for its own control/data plane or fail closed until an IPv6 WAN path is separately configured and validated.
 - Do not treat the candidate `SO_MARK=0xff` as certified. The remaining proof is a disposable real socket with `SO_MARK=0xff`, nftables counter/trace observation, and packet capture on `eth4` to the actual resolved provider API/WireGuard endpoint. This test must not change PassWall UCI/rules or system routing.
 
-## Provisional control-plane implementation direction (2026-12-09)
+## Control-plane implementation status
 
-The user requested that implementation proceed on the working assumption that the target's complete socket mark `SO_MARK=0xff` is usable. This is a planning assumption only; it does not convert the earlier route lookup or the failed Lua `nixio` option probe into runtime evidence.
-
-The next implementation should use a package-owned per-socket marking helper for the provider transport, rather than a broad UID exemption or a PassWall configuration change:
-
-- The helper must apply `setsockopt(SOL_SOCKET, SO_MARK, 0xff)` to every IPv4/IPv6 socket created by the dedicated hide.me provider transport process before bind/connect. If setting the mark fails for any network socket, socket creation must fail closed.
-- Scope the helper to provider API and selected-server HTTPS transport only. Do not export it globally, apply it to the LuCI process, OpenRung, PassWall, or unrelated system services.
-- The existing `provider-api` is not yet converted: it currently requires `passwall.@global[0].localhost_proxy=1` and invokes curl with `--proxy`. Do not simply delete `--proxy`; transparent PassWall output interception can still catch ordinary curl traffic.
-- DNS is a separate part of the control plane. A marked curl socket that asks local dnsmasq to resolve a hostname does not automatically mark dnsmasq's separately-created upstream socket. Before removing the PassWall SOCKS dependency, implement a resolver path that sends DNS queries directly to an explicitly selected non-loopback upstream using its own `SO_MARK=0xff` socket, then pin the returned address with curl `--resolve`. If no usable non-loopback upstream is available, abort rather than silently falling back to the system resolver.
-- Keep the service disabled until the helper and resolver are packaged, the exact mark can be read back from a disposable socket, PassWall's exact `0x000000ff` return counters increment, and packet capture confirms the API and WireGuard endpoint traffic exits the intended WAN interface.
-- Do not enable IPv6 until the target has a usable IPv6 WAN route and the same marked-DNS, nftables, and packet-capture checks pass.
-
-This direction preserves the existing fail-closed release gate. It does not claim that the provider bypass, VPN tunnel, kill switch, or SOCKS5 dataplane is implemented.
-
+The per-socket SO_MARK helper, marked DNS resolver, provider API integration, and WireGuard outer mark are now present in the development branch. Host-side CI exercises the helper and resolver, and source-level contract tests check mark consistency. This does not prove behavior on the target OpenWrt kernel, musl runtime, PassWall rules, or WAN path. Device acceptance remains mandatory before enabling the provider lifecycle.
 
 ## First isolated dataplane implementation (not activated)
+
+The branch contains a dedicated dataplane-start / dataplane-stop pair. The start helper currently:
+- Refuses a pre-existing interface, nftables table, routing-table contents, or policy-rule priority.
+- Installs the package-owned output guard and terminal unreachable routes before creating the WireGuard interface.
+- Uses data mark `0x484d` for SOCKS policy routing and outer WireGuard mark `0x000000ff` to match the target PassWall exemption.
+- Generates the WireGuard configuration with only the outer `FwMark=0x000000ff`, then verifies the live `wg show ... fwmark` readback.
+- Configures the provider IPv4 tunnel address and IPv4 tunnel default route. IPv6 remains explicitly blocked by the unreachable policy route and is not certified.
+- On partial failure, removes a partially-created interface but retains the kill switch and fail-closed policy state.
+
+The stop helper refuses to tear down the dataplane while the SOCKS PID is alive. It removes the interface and policy state before deleting the package-owned nftables table. It never flushes unrelated firewall state.
+
+This is an implementation milestone, not service activation or runtime certification. The dataplane is not wired into init; SOCKS engine packaging/implementation is not complete; real hide.me authentication, tunnel handshake, TCP/UDP SOCKS, PassWall counters, and WAN leak tests remain outstanding. The init script must continue to refuse service startup until all gates pass.
+
 
 The branch now contains a dedicated dataplane-start / dataplane-stop pair. The start helper:
 
