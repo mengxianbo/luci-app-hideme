@@ -30,7 +30,7 @@ check_curl() {
 marked_curl() {
 	# The preload is scoped to this provider transport process and its children.
 	# The interposer fails closed if SO_MARK cannot be applied to an IP socket.
-	LD_PRELOAD="$MARK_LIB" "$CURL" "$@"
+	http_proxy= https_proxy= all_proxy= HTTP_PROXY= HTTPS_PROXY= ALL_PROXY= LD_PRELOAD="$MARK_LIB" "$CURL" --noproxy '*' "$@"
 }
 
 valid_server() {
