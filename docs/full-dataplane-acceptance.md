@@ -65,7 +65,7 @@ Acceptance evidence must include the actual installed PassWall version, `nft lis
 
 The target device runs `luci-app-passwall 25.4.1-r1`. Its `inet passwall` output mangle chain is a route hook at priority `mangle - 1`; its `PSW_OUTPUT_MANGLE` and `PSW_OUTPUT_NAT` chains return only packets whose complete mark equals `0x000000ff`. The IPv6 output mangle chain has the same exact-mark return. The package's existing `0x484d` mark is not an exemption.
 
-A candidate to test on the target image is a dedicated unprivileged service identity for provider API requests, with a package-owned nftables output base chain that matches only that identity and sets the low mark byte to `0xff` at a priority strictly earlier than the installed PassWall output chain. This would let the installed PassWall exemption rule see the mark without editing PassWall UCI or its files.
+A candidate to test on the target image is a dedicated unprivileged service identity for provider API requests, with a package-owned nftables output base chain that matches only that identity and sets the complete packet mark to `0x000000ff` at a priority strictly earlier than the installed PassWall output chain (the collected target uses `mangle - 1`, so a candidate priority is `mangle - 2`, subject to on-device validation). This would let the installed PassWall exemption rule see the mark without editing PassWall UCI or its files.
 
 This is a design hypothesis, not an implementation or a guarantee. Before adopting it, prove all of the following on each supported PassWall/nftables combination:
 
