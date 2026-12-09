@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory(prefix="hideme-socks-") as td:
     rundir.mkdir(parents=True)
     log = root / "commands.log"
     env = os.environ.copy()
-    env.update(PATH=f"{bindir}:/usr/bin:/bin", TEST_LOG=str(log), TEST_STATE=str(root), HIDEME_SING_BOX=str(bindir / "sing-box"))
+    env.update(PATH=f"{bindir}:/usr/bin:/bin", TEST_LOG=str(log), TEST_STATE=str(root), HIDEME_SING_BOX=str(bindir / "sing-box"), HIDEME_RUNDIR=str(rundir))
 
     executable(bindir / "id", "#!/bin/sh\necho 0\n")
     executable(bindir / "ip", r'''#!/bin/sh
