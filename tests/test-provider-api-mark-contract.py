@@ -10,13 +10,15 @@ for required in (
     'MARK_CHECK="/usr/libexec/hideme/mark-check"',
     'LD_PRELOAD="$MARK_LIB" "$MARK_CHECK"',
     'marked_curl()',
-    'LD_PRELOAD="$MARK_LIB" "$CURL" "$@"',
+    'LD_PRELOAD="$MARK_LIB" "$CURL" --noproxy',
 ):
     assert required in api, f"missing provider SO_MARK integration: {required}"
 
 assert "passwall_proxy" not in api
 assert "--proxy" not in api
 assert "socks5h://" not in api
+assert "--noproxy '*'" in api
+assert "HTTP_PROXY=" in api and "ALL_PROXY=" in api
 
 # All HTTP requests must pass through the marked wrapper. Direct curl calls
 # are permitted only for local version/help capability probes under preload.
