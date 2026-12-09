@@ -149,6 +149,7 @@ local function key(v)
   return #v == 44 and v:match("^[A-Za-z0-9+/]+=$") ~= nil
 end
 if not key(fields[1]) or not key(fields[2]) then os.exit(2) end
+if #fields[10] > 4096 or not fields[10]:match("^[A-Za-z0-9._~+/=-]+$") then os.exit(2) end
 if not fields[3]:match("^%d+$") then os.exit(2) end
 local keep = fields[3]
 if #keep > 9 and keep:sub(-9) == "000000000" then keep = keep:sub(1, -10) end
@@ -197,7 +198,7 @@ local f = assert(io.open(path, "r"))
 local t = {}
 for line in f:lines() do t[#t+1] = line end
 f:close()
-if #t ~= 9 then os.exit(2) end
+if #t ~= 10 then os.exit(2) end
 
 local function ipv4(s)
   if type(s) ~= "string" or #s > 15 then return false end
@@ -280,6 +281,16 @@ esac
 	printf 'Endpoint=%s:%s\nPersistentKeepalive=%s\n' "$endpoint_value" "$(sed -n '5p' "$work/metadata")" "$(sed -n '3p' "$work/metadata")"
 } >"$wgconf" || fail "wireguard_config_write_failed"
 chmod 600 "$wgconf"
+
+# Persist the provider session tuple privately so orderly teardown can release
+# the exact session against the exact resolved endpoint. Never expose token.
+session_tmp="$RUNDIR/.session.state.$"
+{
+	printf '%s\\n' "$SERVER" "$HOST" "$endpoint_ip" \\
+		"$(sed -n '5p' "$work/metadata")" "$(sed -n '10p' "$work/metadata")"
+} >"$session_tmp" || fail "provider_session_state_write_failed"
+chmod 600 "$session_tmp" || fail "provider_session_state_permissions_failed"
+mv -f "$session_tmp" "$RUNDIR/session.state" || fail "provider_session_state_commit_failed"
 unset private_key public_key
 
 # Return non-secret metadata only. DNS values are informational; never write
