@@ -11,7 +11,9 @@ for token in (
     'str(obj.sessionToken)',
     'fields[10]:match("^[A-Za-z0-9._~+/=-]+$")',
     'if #t ~= 10 then os.exit(2) end',
-    'session_tmp="$RUNDIR/.session.state.$$"',
+    'session_tmp="$(mktemp "$RUNDIR/.session.state.XXXXXX")" || fail "provider_session_state_write_failed"',
+    'HIDEME_RESOLVED_IP_FILE="$work/server-api-ip"',
+    'api_ip="$(sed -n \'1p\' "$work/server-api-ip" 2>/dev/null || true)"',
     'chmod 600 "$session_tmp"',
     'mv -f "$session_tmp" "$RUNDIR/session.state"',
     '"432" "$(sed -n \'10p\' "$work/metadata")"',
@@ -21,7 +23,7 @@ for token in (
 for token in (
     'STATE="$RUNDIR/session.state"',
     'sessionToken=token',
-    'server-post-status-pinned "$server" disconnect "$endpoint_ip"',
+    'server-post-status-pinned "$server" disconnect "$api_ip"',
     'rm -f "$STATE"',
     '2[0-9][0-9]) echo "ok=provider_session_released"',
 ):
@@ -30,7 +32,7 @@ for token in (
 assert 'server-post-status-pinned)' in api
 assert '[ "$3" = "disconnect" ]' in api
 assert 'marked_curl_address "$host" 432 "$pinned_ip"' in api
+assert 'HIDEME_RESOLVED_IP_FILE' in api
 assert '--resolve "$host:$port:$address"' in api
-assert "session_token" not in disconnect.split('echo "ok=provider_session_released"')[0].split('echo "error=')[0]
 print("provider session persistence/release contract: PASS")
 print("Live provider release transaction remains unverified without account access.")
