@@ -77,24 +77,34 @@ server_post() {
 	case "$endpoint" in accessToken|connect|disconnect) ;; *) fail "server API endpoint is not allow-listed" ;; esac
 	[ -r "$SERVER_CA" ] || fail "hide.me server CA bundle is missing"
 	check_curl
-	local -a curl_args
-	curl_args=(--silent --show-error --proto '=https' --tlsv1.2
-		--connect-timeout 10 --max-time 30 --max-redirs 0
-		--cacert "$SERVER_CA" --header 'Content-Type: application/json'
-		--request POST --data-binary @-)
 	if [ "$status_mode" = "status" ]; then
-		curl_args+=(--write-out '\\n__HIDEME_HTTP_STATUS__%{http_code}')
+		if [ -n "$pinned_ip" ]; then
+			marked_curl_address "$host" 432 "$pinned_ip" --silent --show-error \
+				--proto '=https' --tlsv1.2 --connect-timeout 10 --max-time 30 --max-redirs 0 \
+				--cacert "$SERVER_CA" --header 'Content-Type: application/json' \
+				--request POST --data-binary @- --write-out '\\n__HIDEME_HTTP_STATUS__%{http_code}' \
+				"https://$host:432/v1.0.0/$endpoint"
+		else
+			marked_curl "$host" 432 --silent --show-error \
+				--proto '=https' --tlsv1.2 --connect-timeout 10 --max-time 30 --max-redirs 0 \
+				--cacert "$SERVER_CA" --header 'Content-Type: application/json' \
+				--request POST --data-binary @- --write-out '\\n__HIDEME_HTTP_STATUS__%{http_code}' \
+				"https://$host:432/v1.0.0/$endpoint"
+		fi
 	else
-		curl_args+=(--fail)
-	fi
-	if [ -n "$pinned_ip" ]; then
-		marked_curl_address "$host" 432 "$pinned_ip" "${curl_args[@]}" \
-			"https://$host:432/v1.0.0/$endpoint"
-	else
-		marked_curl "$host" 432 "${curl_args[@]}" "https://$host:432/v1.0.0/$endpoint"
+		if [ -n "$pinned_ip" ]; then
+			marked_curl_address "$host" 432 "$pinned_ip" --silent --show-error --fail \
+				--proto '=https' --tlsv1.2 --connect-timeout 10 --max-time 30 --max-redirs 0 \
+				--cacert "$SERVER_CA" --header 'Content-Type: application/json' \
+				--request POST --data-binary @- "https://$host:432/v1.0.0/$endpoint"
+		else
+			marked_curl "$host" 432 --silent --show-error --fail \
+				--proto '=https' --tlsv1.2 --connect-timeout 10 --max-time 30 --max-redirs 0 \
+				--cacert "$SERVER_CA" --header 'Content-Type: application/json' \
+				--request POST --data-binary @- "https://$host:432/v1.0.0/$endpoint"
+		fi
 	fi
 }
-
 case "$1" in
 	api-get)
 		[ "$#" -eq 2 ] || fail "usage: provider-api api-get v1/network/paid/en"
