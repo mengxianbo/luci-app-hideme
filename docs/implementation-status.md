@@ -105,3 +105,11 @@ The provider negotiation adapter now emits the provider-assigned IPv4 and IPv6 i
 A static CI contract test now checks these invariants and verifies that provider negotiation itself does not add routes, rules, modify network UCI, or touch resolver configuration.
 
 **Still blocked:** provider API and per-server requests currently depend on the PassWall SOCKS proxy. This does not satisfy the intended independent control-plane bypass. No tunnel, policy routing, nftables kill switch, or SOCKS listener is enabled by this change. The init service remains fail-closed pending those components and live-device verification.
+
+
+
+## Provider address validation hardening
+
+The dynamic connect adapter now validates every provider-supplied endpoint, tunnel CIDR address, and DNS address twice: first for expected field/family/prefix shape in the JSON parser, then with read-only `ip -4/-6 route get` parsing before writing the WireGuard config. The route lookups do not install routes or transmit packets. Invalid or family-mismatched addresses abort negotiation.
+
+This is input validation only. It does not certify provider response authenticity beyond the existing TLS checks, establish endpoint bypass, create a tunnel, or enable the SOCKS dataplane. Service startup remains blocked.
