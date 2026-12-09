@@ -259,6 +259,10 @@ then
 	fail "provider_address_invalid"
 fi
 
+# Rehydrate the validated endpoint literal from the metadata file.
+endpoint_ip="$(sed -n '4p' "$work/metadata")"
+[ -n "$endpoint_ip" ] || fail "provider_endpoint_missing"
+
 # Build a root-only WireGuard config. The caller must install its own
 # isolated policy routing and kill switch before applying this config.
 wgconf="$RUNDIR/wireguard.conf"
