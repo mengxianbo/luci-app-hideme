@@ -125,6 +125,10 @@ int main(int argc, char **argv)
     received = recvfrom(fd, reply, sizeof(reply), 0, (struct sockaddr *)&peer, &peer_len);
     close(fd);
     if (received < 12) { fprintf(stderr, "DNS response missing or truncated\n"); return 1; }
+    if (peer.sin_family != AF_INET || peer.sin_port != resolver.sin_port ||
+        peer.sin_addr.s_addr != resolver.sin_addr.s_addr) {
+        fprintf(stderr, "DNS response source mismatch\n"); return 1;
+    }
     if (reply[0] != query[0] || reply[1] != query[1] || !(reply[2] & 0x80) ||
         (reply[2] & 0x02) || (reply[3] & 0x0f) != 0) {
         fprintf(stderr, "DNS response invalid, truncated, or error status\n"); return 1;
