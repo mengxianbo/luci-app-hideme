@@ -5,6 +5,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 api = (root / "root/usr/libexec/hideme/provider-api").read_text()
 resolver = (root / "native/hideme-dns-resolve.c").read_text()
+dataplane = (root / "root/usr/libexec/hideme/dataplane-start").read_text()
 
 for required in (
     'MARK_LIB="/usr/lib/hideme/libhideme-mark.so"',
@@ -27,6 +28,9 @@ for required in (
 ):
     assert required in resolver, f"missing marked DNS implementation: {required}"
 
+assert 'OUTER_MARK="0x000000ff"' in dataplane
+assert 'meta mark 0x0*ff(/0xffffffff)? return' in dataplane
+assert 'FwMark=0x000000ff' in dataplane
 assert "passwall_proxy" not in api
 assert "--proxy" not in api
 assert "socks5h://" not in api
