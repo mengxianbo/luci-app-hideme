@@ -9,6 +9,8 @@ required = [
     "Table=off",
     "AllowedIPs=0.0.0.0/0,::/0",
     "chmod 600 \"$wgconf\"",
+    "endpoint_ip=\"$(sed -n '4p' \"$work/metadata\")\"",
+    '[ -n "$endpoint_ip" ] || fail "provider_endpoint_missing"',
     "unset private_key public_key",
     "local function ipv4(s)",
     "local function ipv6(s)",
