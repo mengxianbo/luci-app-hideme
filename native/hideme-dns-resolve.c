@@ -77,7 +77,8 @@ static int skip_name(const unsigned char *p, const unsigned char *end, size_t *u
 int main(int argc, char **argv)
 {
     unsigned char query[DNS_PACKET], reply[DNS_PACKET], qname[256];
-    struct sockaddr_in resolver;
+    struct sockaddr_in resolver, peer;
+    socklen_t peer_len = sizeof(peer);
     struct timeval timeout = { .tv_sec = 3, .tv_usec = 0 };
     uint32_t mark = CONTROL_MARK;
     size_t qlen = 0, off, name_len;
@@ -121,11 +122,11 @@ int main(int argc, char **argv)
     if (sendto(fd, query, qlen, 0, (struct sockaddr *)&resolver, sizeof(resolver)) < 0) {
         perror("DNS send"); close(fd); return 1;
     }
-    received = recvfrom(fd, reply, sizeof(reply), 0, NULL, NULL);
+    received = recvfrom(fd, reply, sizeof(reply), 0, (struct sockaddr *)&peer, &peer_len);
     close(fd);
     if (received < 12) { fprintf(stderr, "DNS response missing or truncated\n"); return 1; }
     if (reply[0] != query[0] || reply[1] != query[1] || !(reply[2] & 0x80) ||
-        (reply[2] & 0x02) || reply[3] != 0) {
+        (reply[2] & 0x02) || (reply[3] & 0x0f) != 0) {
         fprintf(stderr, "DNS response invalid, truncated, or error status\n"); return 1;
     }
     if (reply[7] == 0 && reply[6] == 0) {
