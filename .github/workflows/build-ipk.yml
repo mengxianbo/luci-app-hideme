@@ -10,6 +10,7 @@ on:
       - 'tests/**'
       - 'docs/**'
       - 'scripts/**'
+      - 'native/**'
       - '.github/workflows/build-ipk.yml'
   workflow_dispatch:
   pull_request:
@@ -48,7 +49,7 @@ jobs:
         run: |
           set -eux
           cc -Wall -Wextra -Werror -fPIC -shared \
-            "${GITHUB_WORKSPACE}/src/hideme-mark-preload.c" \
+            "${GITHUB_WORKSPACE}/native/hideme-mark-preload.c" \
             -o "${RUNNER_TEMP}/libhideme-mark.so"
           cc -Wall -Wextra -Werror \
             "${GITHUB_WORKSPACE}/tests/hideme-mark-check.c" \
@@ -67,6 +68,19 @@ jobs:
           echo "${SDK_SHA256}  /tmp/${SDK_FILE}" | sha256sum -c -
           mkdir -p "${RUNNER_TEMP}/openwrt-sdk"
           tar --zstd -xf "/tmp/${SDK_FILE}" -C "${RUNNER_TEMP}/openwrt-sdk" --strip-components=1
+
+      - name: Cross-compile SO_MARK helper for OpenWrt musl
+        working-directory: ${{ runner.temp }}/openwrt-sdk
+        run: |
+          set -eux
+          TARGET_CC="$(find staging_dir/toolchain-* -path '*/bin/*-gcc' -print -quit)"
+          test -n "$TARGET_CC"
+          mkdir -p "${GITHUB_WORKSPACE}/root/usr/lib/hideme"
+          "$TARGET_CC" -Os -fPIC -shared -Wall -Wextra -Werror \\
+            -Wl,-z,relro -Wl,-z,now \\
+            "${GITHUB_WORKSPACE}/native/hideme-mark-preload.c" \\
+            -o "${GITHUB_WORKSPACE}/root/usr/lib/hideme/libhideme-mark.so"
+          file "${GITHUB_WORKSPACE}/root/usr/lib/hideme/libhideme-mark.so"
 
       - name: Prepare LuCI feed and package
         working-directory: ${{ runner.temp }}/openwrt-sdk
@@ -97,6 +111,7 @@ jobs:
           test -f "$PKG_DIR/Makefile"
           test -f "$PKG_DIR/root/usr/libexec/hideme/provider-api"
           test -f "$PKG_DIR/root/usr/libexec/hideme/login"
+          test -s "$PKG_DIR/root/usr/lib/hideme/libhideme-mark.so"
           for f in etc/init.d/hideme usr/libexec/rpcd/hideme usr/libexec/hideme/provider-api usr/libexec/hideme/login usr/libexec/hideme/platform-check usr/libexec/hideme/wireguard-prepare usr/libexec/hideme/provider-connect; do
             test -x "$PKG_DIR/root/$f"
           done
@@ -170,6 +185,7 @@ jobs:
               './usr/libexec/hideme/platform-check',
               './usr/libexec/hideme/wireguard-prepare',
               './usr/libexec/hideme/provider-connect',
+              './usr/lib/hideme/libhideme-mark.so',
           }
           with tarfile.open(data_path, 'r:gz') as archive:
               members = {m.name: m for m in archive.getmembers()}
