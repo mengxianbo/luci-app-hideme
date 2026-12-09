@@ -126,3 +126,12 @@ Remaining provider risks:
 - hide.me's published OpenWrt guide states that free-plan WireGuard is available through its native clients, while static WireGuard configuration is Premium-only. This plugin relies on the dynamic authenticated API flow, not a static configuration download; free-account eligibility still requires an actual account test.
 
 The provider adapter remains negotiation-only. It must not activate the generated config, and the init service remains fail-closed until control-plane WAN bypass, isolated routing, kill switch, SOCKS5 and teardown behavior are implemented and device-tested.
+
+
+## Provider session-token lifecycle finding
+
+The upstream hide.me Linux client source confirms that the `sessionToken` returned by dynamic WireGuard negotiation is used for a provider-side disconnect operation: POST `/v1.0.0/disconnect` to the same server endpoint with JSON fields `host`, `domain: "hide.me"`, and `sessionToken`. The request rejects an empty token. The existing OpenWrt router script inspected does not provide equivalent explicit release behavior.
+
+Our adapter currently checks that `sessionToken` is present but discards it after parsing. This is now a concrete lifecycle gap, not an unknown API question. Before any reconnect/stop workflow can be production-ready, implement root-only runtime storage tied to the exact connect endpoint and a restricted disconnect transport operation. Never log or expose the token. Local fail-closed teardown must complete even if the remote disconnect call fails; remote release is bounded best-effort cleanup and must not affect kill-switch state.
+
+No disconnect request has been sent against a real account, and retry/idempotence behavior remains unverified. The service remains disabled.
