@@ -182,7 +182,7 @@ end
 if not ip_only(fields[4]) or not ip_only(fields[8]) or not ip_only(fields[9]) then os.exit(2) end
 local out = assert(io.open(output, "w"))
 out:write(table.concat({fields[1], fields[2], tostring(keepn), fields[4],
-  tostring(port), fields[6], fields[7], fields[8], fields[9]}, "\n"), "\n")
+  tostring(port), fields[6], fields[7], fields[8], fields[9], fields[10]}, "\n"), "\n")
 out:close()
 LUA
 then
