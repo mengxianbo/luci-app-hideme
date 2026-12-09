@@ -23,10 +23,10 @@ The exact mark must be checked against the installed PassWall output rules befor
 
 - The provider connect adapter has not been tested against a live hide.me account on the target firmware.
 - The returned tunnel address semantics must be confirmed against the provider response contract before assigning addresses to the interface.
-- There is no certified endpoint bypass implementation.
-- There is no isolated IPv4/IPv6 policy-routing implementation or terminal unreachable route.
-- There is no package-owned nftables kill switch with firewall-reload recovery.
-- There is no packaged and reproducibly sourced SOCKS engine. The candidate sing-box must not be assumed present on every target feed.
+- The provider control-plane mark, marked DNS resolver, and WireGuard outer mark are implemented, but no target-device PassWall counter and WAN packet-capture proof exists; endpoint bypass is not certified.
+- An isolated IPv4 policy-routing table, IPv6 terminal-unreachable route, and package-owned nftables kill switch are implemented in the standalone dataplane helper, but runtime behavior and firewall-reload recovery are not certified.
+- A sing-box SOCKS5 launcher is implemented and the package declares the OpenWrt 24.10 `sing-box` feed dependency. The launcher has host contract coverage, but the final IPK dependency resolution and target binary compatibility still require CI/device validation.
+- The init service lifecycle is deliberately not wired to activate these components yet.
 - There is no end-to-end TCP/UDP or WAN-leak test on physical, QEMU/KVM, and PVE LXC systems.
 
 ## Acceptance matrix
