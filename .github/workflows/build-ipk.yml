@@ -65,6 +65,10 @@ jobs:
           sudo install -m 0755 "${RUNNER_TEMP}/libhideme-mark.so" /tmp/libhideme-mark.so
           sudo python3 "${GITHUB_WORKSPACE}/tests/test-curl-socket-mark-runtime.py"
           sudo rm -f /tmp/libhideme-mark.so
+          cc -Wall -Wextra -Werror "${GITHUB_WORKSPACE}/native/hideme-dns-resolve.c" -o "${RUNNER_TEMP}/hideme-dns-resolve"
+          sudo install -m 0755 "${RUNNER_TEMP}/hideme-dns-resolve" /tmp/hideme-dns-resolve
+          sudo python3 "${GITHUB_WORKSPACE}/tests/test-marked-dns-runtime.py"
+          sudo rm -f /tmp/hideme-dns-resolve
 
       - name: Download and verify OpenWrt 24.10.8 x86/64 SDK
         env:
@@ -95,6 +99,7 @@ jobs:
           "$TARGET_CC" -Os -Wall -Wextra -Werror \
             "${GITHUB_WORKSPACE}/tests/hideme-mark-check.c" \
             -o "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/mark-check"
+          "$TARGET_CC" -Os -Wall -Wextra -Werror "${GITHUB_WORKSPACE}/native/hideme-dns-resolve.c" -o "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/dns-resolve"
           file "${GITHUB_WORKSPACE}/root/usr/lib/hideme/libhideme-mark.so"
           file "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/mark-check"
 
@@ -104,7 +109,7 @@ jobs:
           set -eux
           ./scripts/feeds update -a
           ./scripts/feeds install -a
-          chmod 0755 "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/mark-check" "${GITHUB_WORKSPACE}/root/etc/init.d/hideme" "${GITHUB_WORKSPACE}/root/usr/libexec/rpcd/hideme" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/provider-api" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/login" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/platform-check" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/wireguard-prepare" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/provider-connect"
+          chmod 0755 "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/dns-resolve" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/mark-check" "${GITHUB_WORKSPACE}/root/etc/init.d/hideme" "${GITHUB_WORKSPACE}/root/usr/libexec/rpcd/hideme" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/provider-api" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/login" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/platform-check" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/wireguard-prepare" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/provider-connect"
           for f in root/etc/init.d/hideme root/usr/libexec/rpcd/hideme root/usr/libexec/hideme/provider-api root/usr/libexec/hideme/login root/usr/libexec/hideme/platform-check root/usr/libexec/hideme/wireguard-prepare root/usr/libexec/hideme/provider-connect; do
             test -x "${GITHUB_WORKSPACE}/$f"
           done
@@ -119,6 +124,7 @@ jobs:
           test -f "$PKG_DIR/root/usr/libexec/hideme/provider-api"
           test -f "$PKG_DIR/root/usr/libexec/hideme/login"
           test -s "$PKG_DIR/root/usr/lib/hideme/libhideme-mark.so"
+          test -x "$PKG_DIR/root/usr/libexec/hideme/dns-resolve"
           test -x "$PKG_DIR/root/usr/libexec/hideme/mark-check"
           for f in etc/init.d/hideme usr/libexec/rpcd/hideme usr/libexec/hideme/provider-api usr/libexec/hideme/login usr/libexec/hideme/platform-check usr/libexec/hideme/wireguard-prepare usr/libexec/hideme/provider-connect; do
             test -x "$PKG_DIR/root/$f"
@@ -188,6 +194,7 @@ jobs:
               './usr/libexec/hideme/provider-connect',
               './usr/lib/hideme/libhideme-mark.so',
               './usr/libexec/hideme/mark-check',
+              './usr/libexec/hideme/dns-resolve',
           }
           with tarfile.open(data_path, 'r:gz') as archive:
               members = {m.name: m for m in archive.getmembers()}
