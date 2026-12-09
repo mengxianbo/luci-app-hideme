@@ -111,8 +111,8 @@ jobs:
           set -eux
           ./scripts/feeds update -a
           ./scripts/feeds install -a
-          chmod 0755 "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/socks-start" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/dns-resolve" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/mark-check" "${GITHUB_WORKSPACE}/root/etc/init.d/hideme" "${GITHUB_WORKSPACE}/root/usr/libexec/rpcd/hideme" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/provider-api" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/login" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/platform-check" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/wireguard-prepare" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/provider-connect" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/provider-disconnect" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/dataplane-start" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/dataplane-stop"
-          for f in root/etc/init.d/hideme root/usr/libexec/rpcd/hideme root/usr/libexec/hideme/provider-api root/usr/libexec/hideme/login root/usr/libexec/hideme/platform-check root/usr/libexec/hideme/wireguard-prepare root/usr/libexec/hideme/provider-connect root/usr/libexec/hideme/provider-disconnect root/usr/libexec/hideme/dataplane-start root/usr/libexec/hideme/dataplane-stop; do
+          chmod 0755 "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/socks-start" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/dns-resolve" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/mark-check" "${GITHUB_WORKSPACE}/root/etc/init.d/hideme" "${GITHUB_WORKSPACE}/root/usr/libexec/rpcd/hideme" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/provider-api" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/login" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/platform-check" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/wireguard-prepare" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/provider-connect" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/provider-disconnect" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/dataplane-start" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/dataplane-stop" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/service-run"
+          for f in root/etc/init.d/hideme root/usr/libexec/rpcd/hideme root/usr/libexec/hideme/provider-api root/usr/libexec/hideme/login root/usr/libexec/hideme/platform-check root/usr/libexec/hideme/wireguard-prepare root/usr/libexec/hideme/provider-connect root/usr/libexec/hideme/provider-disconnect root/usr/libexec/hideme/dataplane-start root/usr/libexec/hideme/dataplane-stop root/usr/libexec/hideme/service-run; do
             test -x "${GITHUB_WORKSPACE}/$f"
           done
           mkdir -p feeds/luci/applications/luci-app-hideme
@@ -143,6 +143,8 @@ jobs:
           sh -n "$PKG_DIR/root/usr/libexec/hideme/dataplane-start"
           sh -n "$PKG_DIR/root/usr/libexec/hideme/dataplane-stop"
           sh -n "$PKG_DIR/root/usr/libexec/hideme/socks-start"
+          sh -n "$PKG_DIR/root/usr/libexec/hideme/service-run"
+          python3 "${GITHUB_WORKSPACE}/tests/test-service-lifecycle-contract.py"
           python3 "${GITHUB_WORKSPACE}/tests/test-socks-start-contract.py"
           python3 "${GITHUB_WORKSPACE}/tests/test-dataplane-contract.py"
           python3 "${GITHUB_WORKSPACE}/tests/test-provider-session-contract.py"
@@ -209,6 +211,7 @@ jobs:
               './usr/libexec/hideme/mark-check',
               './usr/libexec/hideme/dns-resolve',
               './usr/libexec/hideme/socks-start',
+              './usr/libexec/hideme/service-run',
           }
           with tarfile.open(data_path, 'r:gz') as archive:
               members = {m.name: m for m in archive.getmembers()}
