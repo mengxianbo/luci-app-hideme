@@ -7,6 +7,8 @@ API_HOST="api.hide.me"
 API_PIN="sha256//wFV2S+sEzTsi5WsueDIqm7xgu398q4prPQ/4EHARDLc="
 SERVER_CA="/etc/ssl/certs/hideme-root-ca.pem"
 CURL="/usr/bin/curl"
+MARK_LIB="/usr/lib/hideme/libhideme-mark.so"
+MARK_CHECK="/usr/libexec/hideme/mark-check"
 
 fail() {
 	printf '%s\n' "hideme-provider-api: $1" >&2
@@ -15,23 +17,20 @@ fail() {
 
 check_curl() {
 	[ -x "$CURL" ] || fail "curl is unavailable"
-	"$CURL" --version >/dev/null 2>&1 || fail "curl runtime check failed"
-	"$CURL" --help all 2>/dev/null | grep -q -- '--pinnedpubkey' ||
+	[ -r "$MARK_LIB" ] || fail "SO_MARK preload library is missing"
+	[ -x "$MARK_CHECK" ] || fail "SO_MARK runtime checker is missing"
+	LD_PRELOAD="$MARK_LIB" "$MARK_CHECK" >/dev/null 2>&1 ||
+		fail "SO_MARK runtime verification failed; refusing unmarked control traffic"
+	LD_PRELOAD="$MARK_LIB" "$CURL" --version >/dev/null 2>&1 ||
+		fail "curl runtime check failed under SO_MARK preload"
+	LD_PRELOAD="$MARK_LIB" "$CURL" --help all 2>/dev/null | grep -q -- '--pinnedpubkey' ||
 		fail "curl lacks --pinnedpubkey support; refusing unpinned TLS"
 }
 
-passwall_proxy() {
-	local enabled port
-	enabled="$(uci -q get passwall.@global[0].localhost_proxy 2>/dev/null || true)"
-	port="$(uci -q get passwall.@global[0].tcp_node_socks_port 2>/dev/null || true)"
-	[ "$enabled" = "1" ] || fail "PassWall localhost proxy is not enabled"
-	case "$port" in
-		''|*[!0-9]*) fail "PassWall SOCKS5 port is missing or invalid" ;;
-	esac
-	[ "$port" -ge 1 ] 2>/dev/null && [ "$port" -le 65535 ] 2>/dev/null ||
-		fail "PassWall SOCKS5 port is out of range"
-	# socks5h delegates DNS resolution to PassWall, avoiding a direct DNS leak.
-	printf '%s' "socks5h://127.0.0.1:$port"
+marked_curl() {
+	# The preload is scoped to this provider transport process and its children.
+	# The interposer fails closed if SO_MARK cannot be applied to an IP sockets.
+	LD_PRELOAD="$MARK_LIB" "$CURL" "$@"
 }
 
 valid_server() {
@@ -57,12 +56,11 @@ api_get() {
 	[ "$path" = "v1/network/paid/en" ] ||
 		fail "API path is not allow-listed"
 	check_curl
-	"$CURL" --silent --show-error --fail \
+	marked_curl --silent --show-error --fail \
 		--proto '=https' --tlsv1.2 \
 		--connect-timeout 10 --max-time 30 \
 		--max-redirs 0 \
 		--pinnedpubkey "$API_PIN" \
-		--proxy "$(passwall_proxy)" \
 		"https://$API_HOST/$path"
 }
 
@@ -80,24 +78,22 @@ server_post() {
 	# JSON request is read from stdin. Response is emitted only to stdout for
 	# a caller to parse; this helper never prints or logs it.
 	if [ "$status_mode" = "status" ]; then
-		"$CURL" --silent --show-error \
+		marked_curl --silent --show-error \
 			--proto '=https' --tlsv1.2 \
 			--connect-timeout 10 --max-time 30 \
 			--max-redirs 0 \
 			--cacert "$SERVER_CA" \
-			--proxy "$(passwall_proxy)" \
-			--header 'Content-Type: application/json' \
+				--header 'Content-Type: application/json' \
 			--request POST --data-binary @- \
 			--write-out '\n__HIDEME_HTTP_STATUS__%{http_code}' \
 			"https://$host:432/v1.0.0/$endpoint"
 	else
-		"$CURL" --silent --show-error --fail \
+		marked_curl --silent --show-error --fail \
 			--proto '=https' --tlsv1.2 \
 			--connect-timeout 10 --max-time 30 \
 			--max-redirs 0 \
 			--cacert "$SERVER_CA" \
-			--proxy "$(passwall_proxy)" \
-			--header 'Content-Type: application/json' \
+				--header 'Content-Type: application/json' \
 			--request POST --data-binary @- \
 			"https://$host:432/v1.0.0/$endpoint"
 	fi
