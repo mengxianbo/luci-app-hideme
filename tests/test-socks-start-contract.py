@@ -34,8 +34,14 @@ esac
 ''')
     executable(bindir / "wg", r'''#!/bin/sh
 echo "wg $*" >>"$TEST_LOG"
-[ "$*" = "show hideme0 fwmark" ] || exit 2
-echo 0x000000ff
+case "$*" in
+ "show hideme0 fwmark") echo 0x000000ff ;;
+ "show hideme0 latest-handshakes")
+   [ "${TEST_NO_HANDSHAKE:-0}" = "1" ] && exit 0
+   echo "peer-public-key $(date +%s)"
+   ;;
+ *) exit 2 ;;
+esac
 ''')
     executable(bindir / "nft", r'''#!/bin/sh
 echo "nft $*" >>"$TEST_LOG"
@@ -64,6 +70,16 @@ PY
     config = json.loads((rundir / "sing-box.json").read_text())
     assert config["outbounds"][0]["routing_mark"] == 18509
     assert (rundir / "sing-box.json").stat().st_mode & 0o777 == 0o600
+    assert "wireguard_handshake=recent" in result.stdout
+
+    # A configured interface without a recent peer handshake must never
+    # produce a SOCKS config or listener.
+    (rundir / "sing-box.json").unlink()
+    no_handshake_env = env.copy()
+    no_handshake_env.update(TEST_NO_HANDSHAKE="1", HIDEME_HANDSHAKE_WAIT="0")
+    no_handshake = subprocess.run([str(START), "--check-only"], env=no_handshake_env, text=True, capture_output=True)
+    assert no_handshake.returncode != 0 and "wireguard_handshake_not_ready" in no_handshake.stderr
+    assert not (rundir / "sing-box.json").exists()
 
     # A missing kill switch must block config creation and listener startup.
     (rundir / "sing-box.json").unlink()
