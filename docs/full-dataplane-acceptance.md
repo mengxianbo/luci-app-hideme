@@ -46,3 +46,17 @@ The current provider transport helper requires the PassWall local SOCKS proxy. T
 ## Release gate
 
 A successful SDK build is a packaging check only. A release is blocked until all applicable rows above have automated tests and live-device evidence. The LuCI UI must report "未完成设备验证" rather than "已就绪" until the runtime checks actually pass.
+
+## PassWall control-plane bypass investigation
+
+The upstream PassWall source snapshot inspected during development uses an output-chain exemption matching the low byte of the packet mark (for example, nftables `meta mark and 0xff == 0xff`; the iptables implementation uses the equivalent `0xff/0xff` match). This is not a general guarantee for every installed PassWall release or local patch set.
+
+Consequences for this package:
+
+- The configured package mark `0x484d` does **not** match that stock low-byte exemption (`0x4d` is not `0xff`).
+- Do not assume that setting `0x484d`, removing curl's SOCKS proxy, or resolving the provider hostname directly bypasses PassWall.
+- A possible exemption mark must be applied before PassWall's output interception and verified against the actual installed nftables/iptables rules. It must not collide with an unrelated policy-routing mark.
+- Even if PassWall interception is bypassed, a separate routing check must prove that API and WireGuard endpoint packets leave through the intended WAN path, not through hide.me's own tunnel or another proxy.
+- No control-plane bypass is implemented or certified yet. Keep the service disabled until a dedicated socket/identity marking design is implemented and tested on the supported OpenWrt/PassWall combination.
+
+Acceptance evidence must include the actual installed PassWall version, `nft list ruleset` (or the active iptables-save output), the mark observed on a test socket, policy-rule lookup for both address families, and packet capture proving the provider API/WireGuard endpoint traffic exits WAN directly.
