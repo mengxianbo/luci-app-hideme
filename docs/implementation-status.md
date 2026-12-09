@@ -110,6 +110,6 @@ A static CI contract test now checks these invariants and verifies that provider
 
 ## Provider address validation hardening
 
-The dynamic connect adapter now validates every provider-supplied endpoint, tunnel CIDR address, and DNS address twice: first for expected field/family/prefix shape in the JSON parser, then with read-only `ip -4/-6 route get` parsing before writing the WireGuard config. The route lookups do not install routes or transmit packets. Invalid or family-mismatched addresses abort negotiation.
+The dynamic connect adapter validates provider-supplied endpoint, tunnel CIDR, and DNS literals using strict IPv4/IPv6 syntax and family/prefix checks before writing the WireGuard config. Validation is independent of the host routing table, so a valid IPv6 address is not rejected merely because the host currently lacks an IPv6 default route. Invalid, malformed, or family-mismatched addresses abort negotiation.
 
 This is input validation only. It does not certify provider response authenticity beyond the existing TLS checks, establish endpoint bypass, create a tunnel, or enable the SOCKS dataplane. Service startup remains blocked.
