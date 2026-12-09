@@ -21,6 +21,7 @@ on:
       - 'tests/**'
       - 'docs/**'
       - 'scripts/**'
+      - 'native/**'
       - '.github/workflows/build-ipk.yml'
 
 permissions:
@@ -121,6 +122,7 @@ jobs:
           done
           sh -n "$PKG_DIR/root/etc/init.d/hideme"
           sh -n "$PKG_DIR/root/usr/libexec/hideme/provider-api"
+          python3 "${GITHUB_WORKSPACE}/tests/test-provider-api-mark-contract.py"
           sh -n "$PKG_DIR/root/usr/libexec/hideme/login"
           sh -n "$PKG_DIR/root/usr/libexec/hideme/platform-check"
           sh -n "$PKG_DIR/root/usr/libexec/hideme/wireguard-prepare"
@@ -150,7 +152,8 @@ jobs:
           test -n "$I18N_IPK" || { echo "Missing Simplified Chinese LuCI translation package"; find bin/packages -type f -name '*hideme*.ipk' -print; exit 1; }
           mkdir -p "${GITHUB_WORKSPACE}/dist"
           cp -v "$MAIN_IPK" "$I18N_IPK" "${GITHUB_WORKSPACE}/dist/"
-          sha256sum "${GITHUB_WORKSPACE}"/dist/*.ipk | tee "${GITHUB_WORKSPACE}/dist/SHA256SUMS"
+          (cd "${GITHUB_WORKSPACE}/dist" && sha256sum *.ipk > SHA256SUMS)
+          (cd "${GITHUB_WORKSPACE}/dist" && sha256sum -c SHA256SUMS)
           IPK="$(find "${GITHUB_WORKSPACE}/dist" -type f -name 'luci-app-hideme_*.ipk' -print -quit)"
           python3 - "$IPK" "${RUNNER_TEMP}/hideme-data.tar.gz" <<'PY'
           import subprocess, sys, tarfile
