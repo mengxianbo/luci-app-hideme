@@ -82,13 +82,13 @@ server_post() {
 			marked_curl_address "$host" 432 "$pinned_ip" --silent --show-error \
 				--proto '=https' --tlsv1.2 --connect-timeout 10 --max-time 30 --max-redirs 0 \
 				--cacert "$SERVER_CA" --header 'Content-Type: application/json' \
-				--request POST --data-binary @- --write-out '\\n__HIDEME_HTTP_STATUS__%{http_code}' \
+				--request POST --data-binary @- --write-out '\n__HIDEME_HTTP_STATUS__%{http_code}' \
 				"https://$host:432/v1.0.0/$endpoint"
 		else
 			marked_curl "$host" 432 --silent --show-error \
 				--proto '=https' --tlsv1.2 --connect-timeout 10 --max-time 30 --max-redirs 0 \
 				--cacert "$SERVER_CA" --header 'Content-Type: application/json' \
-				--request POST --data-binary @- --write-out '\\n__HIDEME_HTTP_STATUS__%{http_code}' \
+				--request POST --data-binary @- --write-out '\n__HIDEME_HTTP_STATUS__%{http_code}' \
 				"https://$host:432/v1.0.0/$endpoint"
 		fi
 	else
