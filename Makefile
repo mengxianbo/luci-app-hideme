@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 LUCI_TITLE:=LuCI support for hide.me VPN SOCKS5
-LUCI_DEPENDS:=+luci-base +luci-lib-jsonc +lua +curl +ip-full +nftables +wireguard-tools
+LUCI_DEPENDS:=+luci-base +luci-lib-jsonc +lua +curl +ip-full +nftables +wireguard-tools +sing-box
 LUCI_PKGARCH:=all
 
 PKG_NAME:=luci-app-hideme
