@@ -45,7 +45,7 @@ jobs:
             gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev \
             python3-setuptools rsync unzip zlib1g-dev file wget curl zstd
 
-      - name: Compile and statically verify SO_MARK helper
+      - name: Compile and runtime-verify SO_MARK helper
         run: |
           set -eux
           cc -Wall -Wextra -Werror -fPIC -shared \
@@ -55,6 +55,12 @@ jobs:
             "${GITHUB_WORKSPACE}/tests/hideme-mark-check.c" \
             -o "${RUNNER_TEMP}/hideme-mark-check"
           python3 "${GITHUB_WORKSPACE}/tests/test-mark-helper-contract.py"
+          # Execute the real interposer as root and read SO_MARK back from
+          # fresh IPv4 and IPv6 sockets. This is a runtime test, not a compile
+          # or source-text assertion. It validates the host ABI only; the
+          # OpenWrt musl build and target-device test remain separate gates.
+          sudo env LD_PRELOAD="${RUNNER_TEMP}/libhideme-mark.so" \
+            "${RUNNER_TEMP}/hideme-mark-check"
 
       - name: Download and verify OpenWrt 24.10.8 x86/64 SDK
         env:
@@ -177,7 +183,7 @@ jobs:
               raise SystemExit('Missing executable payload files: ' + ', '.join(sorted(missing)))
           bad = [name for name in sorted(required) if not (members[name].mode & 0o111)]
           if bad:
-              raise SystemExit('Files missing executable bits in IPK: ' + ', '.join(bad))
+              raise SystemExit('Files missing executable bits in IPK: ' + ', '.join(sorted(bad)))
           print('Verified executable modes in final IPK:', ', '.join(sorted(required)))
           PY
 
