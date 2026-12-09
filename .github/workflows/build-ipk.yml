@@ -16,6 +16,8 @@ on:
       - 'Makefile'
       - 'root/**'
       - 'po/**'
+      - 'tests/**'
+      - 'docs/**'
       - '.github/workflows/build-ipk.yml'
 
 permissions:
