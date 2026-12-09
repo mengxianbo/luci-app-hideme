@@ -42,7 +42,14 @@ static int check_family(int family, uint32_t expected)
 int main(void)
 {
     int failed = 0;
-    failed |= check_family(AF_INET);
-    failed |= check_family(AF_INET6);
+    const char *value = getenv("HIDEME_EXPECT_MARK");
+    char *end = NULL;
+    unsigned long parsed = 0x000000ffU;
+    if (value && *value) {
+        errno = 0; parsed = strtoul(value, &end, 0);
+        if (errno || !end || *end || parsed > UINT32_MAX || parsed == 0) return 2;
+    }
+    failed |= check_family(AF_INET, (uint32_t)parsed);
+    failed |= check_family(AF_INET6, (uint32_t)parsed);
     return failed;
 }
