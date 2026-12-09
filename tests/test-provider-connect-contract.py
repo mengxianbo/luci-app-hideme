@@ -31,9 +31,14 @@ for forbidden in ("wg-quick up", "ip route add", "ip route get", "ip rule add",
     assert forbidden not in source, f"provider negotiation must not perform: {forbidden}"
 
 api = (ROOT / "root/usr/libexec/hideme/provider-api").read_text()
-# This is an explicit known blocker until the control-plane bypass layer exists.
-assert '--proxy "$(passwall_proxy)"' in api, (
-    "provider transport changed: re-audit control-plane routing before enabling"
-)
+# Provider control traffic must never be sent through PassWall's local proxy.
+# It must use the dedicated SO_MARK preload and explicitly suppress inherited
+# proxy environment variables; the target nftables/routing proof is separate.
+assert "passwall_proxy" not in api, "provider API must not depend on PassWall"
+assert '--proxy "$(passwall_proxy)"' not in api
+assert 'marked_curl()' in api
+assert 'LD_PRELOAD="$MARK_LIB"' in api
+assert "--noproxy '*'" in api
+assert "HTTP_PROXY=" in api and "ALL_PROXY=" in api
 print("provider adapter static safety contract: PASS")
-print("control-plane PassWall dependency: KNOWN BLOCKER (service must remain disabled)")
+print("control-plane transport contract: marked direct transport; live routing proof remains required")
