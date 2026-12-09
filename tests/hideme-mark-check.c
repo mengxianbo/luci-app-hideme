@@ -3,6 +3,8 @@
  * No network connection is made.
  */
 #include <stdint.h>
+#include <stdlib.h>
+#include <errno.h>
 #include <stdio.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -11,7 +13,7 @@
 #define SO_MARK 36
 #endif
 
-static int check_family(int family)
+static int check_family(int family, uint32_t expected)
 {
     int fd = socket(family, SOCK_STREAM, 0);
     uint32_t mark = 0;
@@ -28,7 +30,7 @@ static int check_family(int family)
     }
     close(fd);
 
-    if (mark != 0x000000ffU) {
+    if (mark != expected) {
         fprintf(stderr, "family %d: expected mark 0xff, got 0x%08x\n",
                 family, mark);
         return 1;
