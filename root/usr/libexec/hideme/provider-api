@@ -93,7 +93,7 @@ server_post() {
 			--connect-timeout 10 --max-time 30 \
 			--max-redirs 0 \
 			--cacert "$SERVER_CA" \
-				--header 'Content-Type: application/json' \
+			--header 'Content-Type: application/json' \
 			--request POST --data-binary @- \
 			"https://$host:432/v1.0.0/$endpoint"
 	fi
