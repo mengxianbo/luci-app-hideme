@@ -9,7 +9,7 @@ IFACE="hideme0"
 TABLE="226"
 RULE_PRIORITY="10426"
 DATA_MARK="0x484d"
-OUTER_MARK="0x484e"
+OUTER_MARK="0x000000ff"
 UNREACHABLE_METRIC="42760"
 TUNNEL_METRIC="10"
 TMP_CONF=""
@@ -50,7 +50,7 @@ if "$NFT" list table inet passwall >/dev/null 2>&1; then
     chain_rules="$("$NFT" list chain inet passwall "$chain" 2>/dev/null)" ||
       fail "passwall_outer_mark_chain_missing_$chain"
     printf "%s\\n" "$chain_rules" |
-      grep -Eiq "meta mark 0x0*484e(/0xffffffff)? return" ||
+      grep -Eiq "meta mark 0x0*ff(/0xffffffff)? return" ||
       fail "passwall_outer_mark_bypass_missing_$chain"
   done
 fi
@@ -86,7 +86,7 @@ chmod 600 "$TMP_CONF"
 awk '
   /^\[Interface\]$/ { section="interface"; print; next }
   /^\[Peer\]$/ {
-    if (section == "interface") print "FwMark=0x484e"
+    if (section == "interface") print "FwMark=0x000000ff"
     section="peer"; print; next
   }
   section == "interface" && /^(PrivateKey|ListenPort)=/ { print; next }
@@ -107,7 +107,7 @@ TMP_CONF=""
 "$IP" -4 route add default dev "$IFACE" metric "$TUNNEL_METRIC" table "$TABLE"
 
 actual_mark="$("$WG" show "$IFACE" fwmark)"
-printf '%s\n' "$actual_mark" | grep -Eiq '^0x0*484e$' || fail "wireguard_outer_mark_readback_failed"
+printf '%s\n' "$actual_mark" | grep -Eiq '^0x0*ff$' || fail "wireguard_outer_mark_readback_failed"
 "$IP" -4 route show table "$TABLE" | grep -q "default dev $IFACE" || fail "hideme_ipv4_tunnel_route_missing"
 "$IP" -6 route show table "$TABLE" | grep -q "unreachable default" || fail "hideme_ipv6_unreachable_route_missing"
 trap - EXIT
