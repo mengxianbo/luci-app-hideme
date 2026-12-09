@@ -25,8 +25,8 @@ The exact mark must be checked against the installed PassWall output rules befor
 - The returned tunnel address semantics must be confirmed against the provider response contract before assigning addresses to the interface.
 - The provider control-plane mark, marked DNS resolver, and WireGuard outer mark are implemented, but no target-device PassWall counter and WAN packet-capture proof exists; endpoint bypass is not certified.
 - An isolated IPv4 policy-routing table, IPv6 terminal-unreachable route, and package-owned nftables kill switch are implemented in the standalone dataplane helper, but runtime behavior and firewall-reload recovery are not certified.
-- A sing-box SOCKS5 launcher is implemented and the package declares the OpenWrt 24.10 `sing-box` feed dependency. The launcher has host contract coverage, but the final IPK dependency resolution and target binary compatibility still require CI/device validation.
-- The init service lifecycle is deliberately not wired to activate these components yet.
+- A sing-box SOCKS5 launcher is implemented. It now requires a WireGuard peer handshake timestamp no older than 180 seconds before creating the SOCKS config or listener. This is a startup gate; ongoing handshake-loss supervision and packet-level egress validation remain outstanding.
+- A foreground `service-run` supervisor is wired through procd. It runs platform check, provider connect, dataplane start, and SOCKS start in order; on exit/signal it stops SOCKS first, tears down package-owned dataplane state, then attempts provider session release. Mock lifecycle tests cover ordering and rollback; live procd behavior remains unverified.
 - There is no end-to-end TCP/UDP or WAN-leak test on physical, QEMU/KVM, and PVE LXC systems.
 
 ## Acceptance matrix
@@ -145,15 +145,4 @@ The stop helper refuses to tear down the dataplane while the SOCKS PID is alive.
 This is an implementation milestone, not service activation or runtime certification. The dataplane is not wired into init; SOCKS engine packaging/implementation is not complete; real hide.me authentication, tunnel handshake, TCP/UDP SOCKS, PassWall counters, and WAN leak tests remain outstanding. The init script must continue to refuse service startup until all gates pass.
 
 
-The branch now contains a dedicated dataplane-start / dataplane-stop pair. The start helper:
-
-- Refuses a pre-existing interface, nftables table, routing table contents, or policy-rule priority.
-- Installs the inet hideme output guard before route or interface creation. Only packets carrying the exact 0x484d data mark are rejected when their output interface is not hideme0.
-- Installs IPv4 and IPv6 policy rules at priority 10426 and terminal unreachable default routes in table 226 before creating the interface.
-- Converts only validated WireGuard peer fields into wg setconf syntax and sets the WireGuard outer socket mark to 0x484e.
-- Configures only the provider IPv4 tunnel address and IPv4 tunnel default route. The marked IPv6 table remains unreachable.
-- On partial failure, removes a partially-created interface but deliberately retains the kill switch and fail-closed policy state.
-
-The stop helper refuses to tear down the dataplane while the SOCKS PID is alive. It removes the interface and policy state before deleting the package-owned nftables table. It never flushes unrelated firewall state.
-
-This is an implementation milestone, not activation or runtime certification. The init script continues to refuse service startup. The provider control-plane mark 0xff and outer WireGuard mark 0x484e still require real target nftables-counter and WAN packet-capture evidence; the current mock test cannot establish that. The target LXC3 also remains IPv6-disabled for this service.
+Historical note: the earlier draft below described an outer WireGuard mark of 0x484e. That value is superseded. The current implementation consistently uses 0x000000ff for provider/control-plane and WireGuard outer sockets, and 0x484d for SOCKS data-plane routing. Do not use the historical 0x484e text as an implementation instruction.
