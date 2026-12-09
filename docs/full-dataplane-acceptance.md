@@ -60,3 +60,20 @@ Consequences for this package:
 - No control-plane bypass is implemented or certified yet. Keep the service disabled until a dedicated socket/identity marking design is implemented and tested on the supported OpenWrt/PassWall combination.
 
 Acceptance evidence must include the actual installed PassWall version, `nft list ruleset` (or the active iptables-save output), the mark observed on a test socket, policy-rule lookup for both address families, and packet capture proving the provider API/WireGuard endpoint traffic exits WAN directly.
+
+## Candidate design for a narrowly scoped control-plane exemption (not implemented)
+
+The current upstream PassWall source inspected for this review creates its output route/mangle base chain at priority `mangle - 1` and returns packets whose low mark byte is `0xff` from its output interception chain. The package's existing `0x484d` mark is not an exemption.
+
+A candidate to test on the target image is a dedicated unprivileged service identity for provider API requests, with a package-owned nftables output base chain that matches only that identity and sets the low mark byte to `0xff` at a priority strictly earlier than the installed PassWall output chain. This would let the installed PassWall exemption rule see the mark without editing PassWall UCI or its files.
+
+This is a design hypothesis, not an implementation or a guarantee. Before adopting it, prove all of the following on each supported PassWall/nftables combination:
+
+- The installed PassWall output chain priority and exact exemption expression match the inspected source; do not infer them from upstream alone.
+- The package-owned chain is ordered before PassWall's output chain and marks only the dedicated provider identity, not all root traffic.
+- The mark does not collide with mwan3, other policy-routing users, or other mark fields; inspect all active `ip rule` and nftables/iptables mark consumers.
+- DNS packets and both TCP/UDP provider connections inherit the intended mark, and the API plus WireGuard endpoint actually leave the intended WAN interface.
+- The provider process cannot access or modify unrelated configuration; token/request handling remains protected while running under the dedicated identity.
+- Teardown removes only the package-owned chain and identity resources, including after firewall reload or interrupted startup.
+
+If any check fails or the installed PassWall build differs, keep provider transport blocked. Do not replace this with a broad root-UID exemption, a guessed `SO_MARK`, a direct `curl` call, or a blanket PassWall configuration change.
