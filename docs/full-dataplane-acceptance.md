@@ -126,3 +126,18 @@ Interpretation and limits:
 - The zero counters mean this output does not yet show a real `0xff` packet matching the PassWall exemption.
 - IPv6 is currently unavailable for this destination because there is no usable IPv6 route. The plugin must disable IPv6 for its own control/data plane or fail closed until an IPv6 WAN path is separately configured and validated.
 - Do not treat the candidate `SO_MARK=0xff` as certified. The remaining proof is a disposable real socket with `SO_MARK=0xff`, nftables counter/trace observation, and packet capture on `eth4` to the actual resolved provider API/WireGuard endpoint. This test must not change PassWall UCI/rules or system routing.
+
+## Provisional control-plane implementation direction (2026-12-09)
+
+The user requested that implementation proceed on the working assumption that the target's complete socket mark `SO_MARK=0xff` is usable. This is a planning assumption only; it does not convert the earlier route lookup or the failed Lua `nixio` option probe into runtime evidence.
+
+The next implementation should use a package-owned per-socket marking helper for the provider transport, rather than a broad UID exemption or a PassWall configuration change:
+
+- The helper must apply `setsockopt(SOL_SOCKET, SO_MARK, 0xff)` to every IPv4/IPv6 socket created by the dedicated hide.me provider transport process before bind/connect. If setting the mark fails for any network socket, socket creation must fail closed.
+- Scope the helper to provider API and selected-server HTTPS transport only. Do not export it globally, apply it to the LuCI process, OpenRung, PassWall, or unrelated system services.
+- The existing `provider-api` is not yet converted: it currently requires `passwall.@global[0].localhost_proxy=1` and invokes curl with `--proxy`. Do not simply delete `--proxy`; transparent PassWall output interception can still catch ordinary curl traffic.
+- DNS is a separate part of the control plane. A marked curl socket that asks local dnsmasq to resolve a hostname does not automatically mark dnsmasq's separately-created upstream socket. Before removing the PassWall SOCKS dependency, implement a resolver path that sends DNS queries directly to an explicitly selected non-loopback upstream using its own `SO_MARK=0xff` socket, then pin the returned address with curl `--resolve`. If no usable non-loopback upstream is available, abort rather than silently falling back to the system resolver.
+- Keep the service disabled until the helper and resolver are packaged, the exact mark can be read back from a disposable socket, PassWall's exact `0x000000ff` return counters increment, and packet capture confirms the API and WireGuard endpoint traffic exits the intended WAN interface.
+- Do not enable IPv6 until the target has a usable IPv6 WAN route and the same marked-DNS, nftables, and packet-capture checks pass.
+
+This direction preserves the existing fail-closed release gate. It does not claim that the provider bypass, VPN tunnel, kill switch, or SOCKS5 dataplane is implemented.
