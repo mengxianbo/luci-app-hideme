@@ -31,8 +31,8 @@ static int check_family(int family, uint32_t expected)
     close(fd);
 
     if (mark != expected) {
-        fprintf(stderr, "family %d: expected mark 0xff, got 0x%08x\n",
-                family, mark);
+        fprintf(stderr, "family %d: expected mark 0x%08x, got 0x%08x\n",
+                family, expected, mark);
         return 1;
     }
     printf("family %d: SO_MARK=0x%08x PASS\n", family, mark);
@@ -46,8 +46,11 @@ int main(void)
     char *end = NULL;
     unsigned long parsed = 0x000000ffU;
     if (value && *value) {
-        errno = 0; parsed = strtoul(value, &end, 0);
-        if (errno || !end || *end || parsed > UINT32_MAX || parsed == 0) return 2;
+        if (value[0] == '-') return 2;
+        errno = 0;
+        parsed = strtoul(value, &end, 0);
+        if (errno || end == value || !end || *end ||
+            parsed == 0 || parsed > UINT32_MAX) return 2;
     }
     failed |= check_family(AF_INET, (uint32_t)parsed);
     failed |= check_family(AF_INET6, (uint32_t)parsed);
