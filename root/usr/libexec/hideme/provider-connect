@@ -188,46 +188,74 @@ then
 	fail "provider_response_invalid"
 fi
 
-# Validate all provider-supplied addresses with iproute2 as well as the
-# response parser. "ip route get" is a read-only lookup: it does not install
-# routes or send packets. This rejects malformed literals that pass a
-# character-only regular expression.
-IP="$(command -v ip 2>/dev/null || true)"
-[ -n "$IP" ] || fail "iproute2_unavailable"
+# Validate address syntax independently of the current routing table.
+# A valid provider IPv6 address must not be rejected merely because this host
+# currently has no IPv6 default route.
+if ! "$LUA" - "$work/metadata" <<'LUA'
+local path = arg[1]
+local f = assert(io.open(path, "r"))
+local t = {}
+for line in f:lines() do t[#t+1] = line end
+f:close()
+if #t ~= 9 then os.exit(2) end
 
-validate_ip_literal() {
-	local family="$1" address="$2"
-	case "$family" in
-		4) "$IP" -4 route get "$address" >/dev/null 2>&1 ;;
-		6) "$IP" -6 route get "$address" >/dev/null 2>&1 ;;
-		*) return 1 ;;
-	esac
-}
+local function ipv4(s)
+  if type(s) ~= "string" or #s > 15 then return false end
+  local n = 0
+  for part in s:gmatch("[^.]+") do
+    if not part:match("^%d%d?%d?$") then return false end
+    local v = tonumber(part)
+    if not v or v > 255 then return false end
+    n = n + 1
+  end
+  return n == 4 and not s:find("%.%.") and s:sub(1,1) ~= "." and s:sub(-1) ~= "."
+end
 
-validate_cidr() {
-	local cidr="$1" address prefix family max
-	address="${cidr%/*}"
-	prefix="${cidr#*/}"
-	case "$address" in
-		*:* ) family=6; max=128 ;;
-		* ) family=4; max=32 ;;
-	esac
-	case "$prefix" in
-		''|*[!0-9]*) return 1 ;;
-	esac
-	[ "$prefix" -le "$max" ] 2>/dev/null || return 1
-	validate_ip_literal "$family" "$address"
-}
+local function ipv6(s)
+  if type(s) ~= "string" or not s:find(":", 1, true) then return false end
+  if s:find("[^0-9A-Fa-f:.]") then return false end
+  -- Convert a dotted IPv4 tail into its two hexadecimal groups.
+  if s:find(".", 1, true) then
+    local tail = s:match("([^:]+)$")
+    if not tail or not ipv4(tail) then return false end
+    local a,b,c,d = tail:match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
+    local x = tonumber(a)*256 + tonumber(b)
+    local y = tonumber(c)*256 + tonumber(d)
+    s = s:sub(1, #s - #tail) .. string.format("%x:%x", x, y)
+  end
+  local first = s:find("::", 1, true)
+  if first and s:find("::", first + 2, true) then return false end
+  local compressed = first ~= nil
+  local groups = {}
+  for part in s:gmatch("[^:]+") do
+    if #part < 1 or #part > 4 or not part:match("^[0-9A-Fa-f]+$") then return false end
+    groups[#groups+1] = part
+  end
+  if compressed then return #groups < 8 end
+  return #groups == 8 and not s:find("::", 1, true)
+end
 
-endpoint_ip="$(sed -n '4p' "$work/metadata")"
-case "$endpoint_ip" in
-	*:* ) validate_ip_literal 6 "$endpoint_ip" || fail "provider_endpoint_invalid" ;;
-	* ) validate_ip_literal 4 "$endpoint_ip" || fail "provider_endpoint_invalid" ;;
-esac
-validate_cidr "$(sed -n '6p' "$work/metadata")" || fail "provider_ipv4_address_invalid"
-validate_cidr "$(sed -n '7p' "$work/metadata")" || fail "provider_ipv6_address_invalid"
-validate_ip_literal 4 "$(sed -n '8p' "$work/metadata")" || fail "provider_dns_ipv4_invalid"
-validate_ip_literal 6 "$(sed -n '9p' "$work/metadata")" || fail "provider_dns_ipv6_invalid"
+local function valid_ip(s, family)
+  if family == 4 then return ipv4(s) end
+  if family == 6 then return ipv6(s) end
+  return false
+end
+
+local function cidr(s, family)
+  local addr, prefix = s:match("^([^/]+)/(%d+)$")
+  if not addr or not valid_ip(addr, family) then return false end
+  local p = tonumber(prefix)
+  return p ~= nil and p >= 0 and p <= (family == 4 and 32 or 128)
+end
+
+local endpoint_family = t[4]:find(":", 1, true) and 6 or 4
+if not valid_ip(t[4], endpoint_family) then os.exit(2) end
+if not cidr(t[6], 4) or not cidr(t[7], 6) then os.exit(2) end
+if not valid_ip(t[8], 4) or not valid_ip(t[9], 6) then os.exit(2) end
+LUA
+then
+	fail "provider_address_invalid"
+fi
 
 # Build a root-only WireGuard config. The caller must install its own
 # isolated policy routing and kill switch before applying this config.
