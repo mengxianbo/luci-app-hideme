@@ -108,3 +108,21 @@ Read-only diagnostics were collected from the user's PVE LXC3 target. This is ev
 - Because the captured IPv6 state has no WAN default route, IPv6 control-plane connectivity cannot currently be certified. The plugin must explicitly disable IPv6 for its own service or fail closed until a separately validated IPv6 WAN path exists; it must not rely on an implicit fallback.
 
 Next acceptance test: create a disposable test socket that sets the complete mark to `0xff`, then verify its actual route to the resolved API and WireGuard endpoint addresses and capture packets on `eth4`. Also confirm the mark is visible to both the PassWall mangle and NAT output chains. Do not modify PassWall rules or UCI for this test.
+
+
+## Follow-up route lookup evidence: Openwrt-Lxc3 (2026-12-09)
+
+The user ran read-only `ip route get` checks on the target:
+
+- `ip -4 route get 1.1.1.1 mark 0xff` selected `via 10.10.13.1 dev eth4 src 10.10.13.30`.
+- `ip -4 route get 1.1.1.1 mark 0x4f52` selected the same WAN route and source.
+- `ip -6 route get 2606:4700:4700::1111 mark 0xff` returned `Network is unreachable`.
+- The user re-listed `PSW_OUTPUT_MANGLE`, `PSW_OUTPUT_NAT`, and `PSW_OUTPUT_MANGLE_V6`; all retain exact full-mark `0x000000ff return` rules. The `0xff` counters shown in the output were still zero.
+
+Interpretation and limits:
+
+- The IPv4 route lookup shows that a packet carrying mark `0xff` would use the existing main WAN route via `eth4`; it does not establish that an actual provider socket has that mark, that PassWall's nftables return rules were hit, or that packets were observed on the WAN.
+- The `0x4f52` lookup also selects `eth4`; therefore route lookup alone does not distinguish PassWall bypass behavior between the two marks.
+- The zero counters mean this output does not yet show a real `0xff` packet matching the PassWall exemption.
+- IPv6 is currently unavailable for this destination because there is no usable IPv6 route. The plugin must disable IPv6 for its own control/data plane or fail closed until an IPv6 WAN path is separately configured and validated.
+- Do not treat the candidate `SO_MARK=0xff` as certified. The remaining proof is a disposable real socket with `SO_MARK=0xff`, nftables counter/trace observation, and packet capture on `eth4` to the actual resolved provider API/WireGuard endpoint. This test must not change PassWall UCI/rules or system routing.
