@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install the isolated hide.me IPv4 WireGuard dataplane. Not wired into init.
+# Install the isolated hide.me IPv4 WireGuard dataplane for the lifecycle supervisor.
 set -eu
 umask 077
 IP="$(command -v ip 2>/dev/null || true)"
