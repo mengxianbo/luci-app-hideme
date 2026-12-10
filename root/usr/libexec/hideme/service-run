@@ -28,8 +28,13 @@ trap cleanup EXIT; trap 'exit 0' HUP INT TERM
 for helper in "$PLATFORM_CHECK" "$CONNECT" "$DATAPLANE_START" "$DATAPLANE_STOP" "$SOCKS_START" "$DISCONNECT"; do [ -x "$helper" ] || { log "required helper missing: $helper"; exit 1; }; done
 mkdir -p "$RUNDIR" || exit 1; chmod 700 "$RUNDIR" || exit 1
 "$PLATFORM_CHECK" || { log "platform/kernel capability check failed"; exit 1; }
-# Never let rollback release a session that existed before this start attempt.
-[ ! -e "$RUNDIR/session.state" ] || { log "provider session already exists; refusing duplicate start"; exit 1; }
+# Recover a previously persisted provider session before creating a new one.
+# The disconnect helper retains session.state unless the provider confirms 2xx.
+if [ -e "$RUNDIR/session.state" ]; then
+ log "pending provider session found; attempting safe release before reconnect"
+ "$DISCONNECT" || { log "pending provider session release failed; refusing duplicate connect"; exit 1; }
+ [ ! -e "$RUNDIR/session.state" ] || { log "pending provider session remains; refusing duplicate connect"; exit 1; }
+fi
 PROVIDER_CONNECTED=1
 "$CONNECT" || { log "hide.me provider connect failed"; exit 1; }
 # Mark the attempt before execution: dataplane-start may fail after installing
