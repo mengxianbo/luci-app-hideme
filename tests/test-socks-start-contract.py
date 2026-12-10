@@ -74,7 +74,7 @@ PY
 
     # A configured interface without a recent peer handshake must never
     # produce a SOCKS config or listener.
-    (rundir / "sing-box.json").unlink()
+    (rundir / "sing-box.json").unlink(missing_ok=True)
     no_handshake_env = env.copy()
     no_handshake_env.update(TEST_NO_HANDSHAKE="1", HIDEME_HANDSHAKE_WAIT="0")
     no_handshake = subprocess.run([str(START), "--check-only"], env=no_handshake_env, text=True, capture_output=True)
@@ -82,7 +82,7 @@ PY
     assert not (rundir / "sing-box.json").exists()
 
     # A missing kill switch must block config creation and listener startup.
-    (rundir / "sing-box.json").unlink()
+    (rundir / "sing-box.json").unlink(missing_ok=True)
     nft = bindir / "nft"
     executable(nft, '#!/bin/sh\necho "nft $*" >>"$TEST_LOG"\nexit 1\n')
     blocked = subprocess.run([str(START), "--check-only"], env=env, text=True, capture_output=True)
