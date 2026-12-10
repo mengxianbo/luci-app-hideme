@@ -107,7 +107,7 @@ with tempfile.TemporaryDirectory(prefix="hideme-connect-fail-") as td:
     result = subprocess.run([str(RUN)], env=env, text=True, capture_output=True, timeout=5)
     assert result.returncode != 0
     events = log.read_text().splitlines()
-    assert events == ["platform-check", "provider-connect"], events
+    assert events == ["platform-check", "provider-connect", "provider-disconnect"], events
 
 print("service supervisor startup, signal teardown, rollback and stale-handshake watchdog: PASS")
 print("Live procd, provider API, WireGuard kernel and WAN leak tests remain outstanding.")
