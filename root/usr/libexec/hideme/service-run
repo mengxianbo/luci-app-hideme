@@ -1,68 +1,43 @@
 #!/bin/sh
-# Foreground lifecycle supervisor for the isolated hide.me dataplane.
 set -u
 umask 077
-
-LIBEXEC="${HIDEME_LIBEXEC_DIR:-/usr/libexec/hideme}"
-RUNDIR="${HIDEME_RUNDIR:-/var/run/hideme}"
-PLATFORM_CHECK="$LIBEXEC/platform-check"
-CONNECT="$LIBEXEC/provider-connect"
-DATAPLANE_START="$LIBEXEC/dataplane-start"
-DATAPLANE_STOP="$LIBEXEC/dataplane-stop"
-SOCKS_START="$LIBEXEC/socks-start"
-DISCONNECT="$LIBEXEC/provider-disconnect"
-SOCKS_PID=""
-
+LIBEXEC="${HIDEME_LIBEXEC_DIR:-/usr/libexec/hideme}"; RUNDIR="${HIDEME_RUNDIR:-/var/run/hideme}"
+PLATFORM_CHECK="$LIBEXEC/platform-check"; CONNECT="$LIBEXEC/provider-connect"; DATAPLANE_START="$LIBEXEC/dataplane-start"
+DATAPLANE_STOP="$LIBEXEC/dataplane-stop"; SOCKS_START="$LIBEXEC/socks-start"; DISCONNECT="$LIBEXEC/provider-disconnect"; SOCKS_PID=""
 log() { logger -t hideme "$*" 2>/dev/null || echo "hideme: $*" >&2; }
-
 cleanup() {
-	rc=$?
-	trap - EXIT HUP INT TERM
-	if [ -n "$SOCKS_PID" ] && kill -0 "$SOCKS_PID" 2>/dev/null; then
-		kill -TERM "$SOCKS_PID" 2>/dev/null || true
-		grace=0
-		while kill -0 "$SOCKS_PID" 2>/dev/null && [ "$grace" -lt 10 ]; do
-			sleep 1
-			grace=$((grace + 1))
-		done
-		if kill -0 "$SOCKS_PID" 2>/dev/null; then
-			kill -KILL "$SOCKS_PID" 2>/dev/null || true
-		fi
-		wait "$SOCKS_PID" 2>/dev/null || true
-	fi
-	SOCKS_PID=""
-	# dataplane-stop keeps the kill switch until the tunnel and policy paths
-	# have been removed. Provider session release happens only afterwards.
-	if [ -x "$DATAPLANE_STOP" ]; then
-		"$DATAPLANE_STOP" "$RUNDIR" || log "warning: dataplane teardown incomplete; inspect nft/ip state"
-	fi
-	if [ -x "$DISCONNECT" ]; then
-		"$DISCONNECT" || log "warning: provider session release failed"
-	fi
-	rm -f "$RUNDIR/sing-box.json" "$RUNDIR/wireguard.conf"
-	exit "$rc"
+ rc=$?; trap - EXIT HUP INT TERM
+ if [ -n "$SOCKS_PID" ] && kill -0 "$SOCKS_PID" 2>/dev/null; then
+  kill -TERM "$SOCKS_PID" 2>/dev/null || true; grace=0
+  while kill -0 "$SOCKS_PID" 2>/dev/null && [ "$grace" -lt 10 ]; do sleep 1; grace=$((grace+1)); done
+  if kill -0 "$SOCKS_PID" 2>/dev/null; then kill -KILL "$SOCKS_PID" 2>/dev/null || true; fi
+  wait "$SOCKS_PID" 2>/dev/null || true
+ fi
+ SOCKS_PID=""
+ [ ! -x "$DATAPLANE_STOP" ] || "$DATAPLANE_STOP" "$RUNDIR" || log "warning: dataplane teardown incomplete; inspect nft/ip state"
+ [ ! -x "$DISCONNECT" ] || "$DISCONNECT" || log "warning: provider session release failed"
+ rm -f "$RUNDIR/sing-box.json" "$RUNDIR/wireguard.conf"; exit "$rc"
 }
-trap cleanup EXIT
-trap 'exit 0' HUP INT TERM
-
+trap cleanup EXIT; trap 'exit 0' HUP INT TERM
 [ "$(id -u)" = 0 ] || { log "refusing to run without root"; exit 1; }
-for helper in "$PLATFORM_CHECK" "$CONNECT" "$DATAPLANE_START" "$DATAPLANE_STOP" "$SOCKS_START" "$DISCONNECT"; do
-	[ -x "$helper" ] || { log "required helper missing: $helper"; exit 1; }
-done
-mkdir -p "$RUNDIR" || exit 1
-chmod 700 "$RUNDIR" || exit 1
-
+for helper in "$PLATFORM_CHECK" "$CONNECT" "$DATAPLANE_START" "$DATAPLANE_STOP" "$SOCKS_START" "$DISCONNECT"; do [ -x "$helper" ] || { log "required helper missing: $helper"; exit 1; }; done
+mkdir -p "$RUNDIR" || exit 1; chmod 700 "$RUNDIR" || exit 1
 "$PLATFORM_CHECK" || { log "platform/kernel capability check failed"; exit 1; }
 "$CONNECT" || { log "hide.me provider connect failed"; exit 1; }
 "$DATAPLANE_START" "$RUNDIR" || { log "isolated dataplane activation failed"; exit 1; }
-
-# socks-start blocks until it observes a recent WireGuard peer handshake.
-# It then execs sing-box; procd supervises this wrapper and its child.
-"$SOCKS_START" run &
-SOCKS_PID=$!
-set +e
-wait "$SOCKS_PID"
-status=$?
-set -e
-SOCKS_PID=""
-exit "$status"
+"$SOCKS_START" run & SOCKS_PID=$!
+start_ts="$(date +%s)"; seen_handshake=0
+while kill -0 "$SOCKS_PID" 2>/dev/null; do
+ sleep "${HIDEME_MONITOR_INTERVAL:-5}"
+ kill -0 "$SOCKS_PID" 2>/dev/null || break
+ now="$(date +%s)"
+ latest="$(wg show hideme0 latest-handshakes 2>/dev/null | awk 'NF >= 2 && $2 ~ /^[0-9]+$/ { if ($2 > max) max=$2 } END { print max+0 }')"
+ case "$latest" in ''|*[!0-9]*) latest=0 ;; esac
+ if [ "$latest" -gt 0 ] && [ "$latest" -le "$now" ]; then
+  seen_handshake=1; age=$((now-latest))
+  [ "$age" -le 180 ] || { log "WireGuard peer handshake stale (${age}s); stopping SOCKS fail-closed"; exit 1; }
+ elif [ "$seen_handshake" -eq 1 ] || [ $((now-start_ts)) -gt 45 ]; then
+  log "WireGuard peer handshake unavailable; stopping SOCKS fail-closed"; exit 1
+ fi
+done
+set +e; wait "$SOCKS_PID"; status=$?; set -e; SOCKS_PID=""; exit "$status"
