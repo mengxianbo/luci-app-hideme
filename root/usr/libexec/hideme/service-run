@@ -4,6 +4,7 @@ umask 077
 LIBEXEC="${HIDEME_LIBEXEC_DIR:-/usr/libexec/hideme}"; RUNDIR="${HIDEME_RUNDIR:-/var/run/hideme}"
 PLATFORM_CHECK="$LIBEXEC/platform-check"; CONNECT="$LIBEXEC/provider-connect"; DATAPLANE_START="$LIBEXEC/dataplane-start"
 DATAPLANE_STOP="$LIBEXEC/dataplane-stop"; SOCKS_START="$LIBEXEC/socks-start"; DISCONNECT="$LIBEXEC/provider-disconnect"; SOCKS_PID=""
+PROVIDER_CONNECTED=0; DATAPLANE_ATTEMPTED=0
 log() { logger -t hideme "$*" 2>/dev/null || echo "hideme: $*" >&2; }
 cleanup() {
  rc=$?; trap - EXIT HUP INT TERM
@@ -14,8 +15,12 @@ cleanup() {
   wait "$SOCKS_PID" 2>/dev/null || true
  fi
  SOCKS_PID=""
- [ ! -x "$DATAPLANE_STOP" ] || "$DATAPLANE_STOP" "$RUNDIR" || log "warning: dataplane teardown incomplete; inspect nft/ip state"
- [ ! -x "$DISCONNECT" ] || "$DISCONNECT" || log "warning: provider session release failed"
+  if [ "$DATAPLANE_ATTEMPTED" -eq 1 ]; then
+  [ ! -x "$DATAPLANE_STOP" ] || "$DATAPLANE_STOP" "$RUNDIR" || log "warning: dataplane teardown incomplete; inspect nft/ip state"
+ fi
+ if [ "$PROVIDER_CONNECTED" -eq 1 ]; then
+  [ ! -x "$DISCONNECT" ] || "$DISCONNECT" || log "warning: provider session release failed"
+ fi
  rm -f "$RUNDIR/sing-box.json" "$RUNDIR/wireguard.conf"; exit "$rc"
 }
 trap cleanup EXIT; trap 'exit 0' HUP INT TERM
@@ -24,6 +29,10 @@ for helper in "$PLATFORM_CHECK" "$CONNECT" "$DATAPLANE_START" "$DATAPLANE_STOP" 
 mkdir -p "$RUNDIR" || exit 1; chmod 700 "$RUNDIR" || exit 1
 "$PLATFORM_CHECK" || { log "platform/kernel capability check failed"; exit 1; }
 "$CONNECT" || { log "hide.me provider connect failed"; exit 1; }
+PROVIDER_CONNECTED=1
+# Mark the attempt before execution: dataplane-start may fail after installing
+# the kill switch or policy routes, so rollback must still run in that case.
+DATAPLANE_ATTEMPTED=1
 "$DATAPLANE_START" "$RUNDIR" || { log "isolated dataplane activation failed"; exit 1; }
 "$SOCKS_START" run & SOCKS_PID=$!
 start_ts="$(date +%s)"; seen_handshake=0
