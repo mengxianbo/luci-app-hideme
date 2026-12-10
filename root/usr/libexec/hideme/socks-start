@@ -1,145 +1,44 @@
 #!/bin/sh
-# Start the hide.me SOCKS5 engine only after the isolated dataplane is proven ready.
 set -eu
 umask 077
-
-IP="$(command -v ip 2>/dev/null || true)"
-WG="$(command -v wg 2>/dev/null || true)"
-NFT="$(command -v nft 2>/dev/null || true)"
-SING_BOX="${HIDEME_SING_BOX:-/usr/bin/sing-box}"
-RUNDIR="${HIDEME_RUNDIR:-/var/run/hideme}"
-CONFIG="$RUNDIR/sing-box.json"
-TABLE="226"
-RULE_PRIORITY="10426"
-DATA_MARK="0x484d"
-OUTER_MARK="0x000000ff"
-LISTEN="127.0.0.1"
-PORT="44026"
+IP="$(command -v ip 2>/dev/null || true)"; WG="$(command -v wg 2>/dev/null || true)"; NFT="$(command -v nft 2>/dev/null || true)"
+SING_BOX="${HIDEME_SING_BOX:-/usr/bin/sing-box}"; RUNDIR="${HIDEME_RUNDIR:-/var/run/hideme}"
+CONFIG="$RUNDIR/sing-box.json"; TABLE=226; RULE_PRIORITY=10426; DATA_MARK=0x484d; OUTER_MARK=0x000000ff
 fail() { echo "error=$1" >&2; exit 1; }
-
 case "${1:-run}" in run|--check-only) ACTION="${1:-run}" ;; *) fail "usage: socks-start [--check-only]" ;; esac
-[ "$(id -u)" = 0 ] || fail "must_be_root"
-[ -n "$IP" ] && [ -n "$WG" ] && [ -n "$NFT" ] || fail "dataplane_tools_missing"
-[ -x "$SING_BOX" ] || fail "sing_box_unavailable"
-
-# Never create a listener unless both family policy paths and the nft guard
-# are already present. IPv6 deliberately remains terminal-unreachable.
-"$IP" link show dev hideme0 >/dev/null 2>&1 || fail "hideme_interface_missing"
-"$WG" show hideme0 fwmark 2>/dev/null | grep -Eiq '^0x0*ff"$IP" -4 rule show | grep -Eiq "^$RULE_PRIORITY:.*fwmark 0x0*484d/0xffffffff.*lookup $TABLE" || fail "ipv4_policy_rule_missing"
-"$IP" -6 rule show | grep -Eiq "^$RULE_PRIORITY:.*fwmark 0x0*484d/0xffffffff.*lookup $TABLE" || fail "ipv6_policy_rule_missing"
-"$IP" -4 route show table "$TABLE" | grep -Eq "^default dev hideme0([[:space:]]|$)" || fail "ipv4_tunnel_route_missing"
-"$IP" -6 route show table "$TABLE" | grep -Eq "^unreachable default([[:space:]]|$)" || fail "ipv6_terminal_route_missing"
-"$NFT" list chain inet hideme output 2>/dev/null | grep -Fq 'meta mark 0x484d oifname != "hideme0" counter reject' || fail "kill_switch_rule_missing"
-
-mkdir -p "$RUNDIR"
-chmod 700 "$RUNDIR"
-tmp="$CONFIG.tmp.$$"
-trap 'rm -f "$tmp"' EXIT HUP INT TERM
-cat >"$tmp" <<'JSON'
-{
-  "log": {
-    "level": "warn"
-  },
-  "inbounds": [
-    {
-      "type": "socks",
-      "tag": "hideme-socks-in",
-      "listen": "127.0.0.1",
-      "listen_port": 44026,
-      "udp": true
-    }
-  ],
-  "outbounds": [
-    {
-      "type": "direct",
-      "tag": "hideme-wg-out",
-      "routing_mark": 18509
-    }
-  ],
-  "route": {
-    "final": "hideme-wg-out"
-  }
+[ "$(id -u)" = 0 ] || fail must_be_root
+[ -n "$IP" ] && [ -n "$WG" ] && [ -n "$NFT" ] || fail dataplane_tools_missing
+[ -x "$SING_BOX" ] || fail sing_box_unavailable
+"$IP" link show dev hideme0 >/dev/null 2>&1 || fail hideme_interface_missing
+outer_mark="$("$WG" show hideme0 fwmark 2>/dev/null || true)"
+[ "$outer_mark" = "$OUTER_MARK" ] || fail wireguard_outer_mark_readback_failed
+check_paths() {
+ "$IP" -4 rule show | grep -Eiq "^$RULE_PRIORITY:.*fwmark 0x0*484d/0xffffffff.*lookup $TABLE" || fail ipv4_policy_rule_missing
+ "$IP" -6 rule show | grep -Eiq "^$RULE_PRIORITY:.*fwmark 0x0*484d/0xffffffff.*lookup $TABLE" || fail ipv6_policy_rule_missing
+ "$IP" -4 route show table "$TABLE" | grep -Eq '^default dev hideme0([[:space:]]|$)' || fail ipv4_tunnel_route_missing
+ "$IP" -6 route show table "$TABLE" | grep -Eq '^unreachable default([[:space:]]|$)' || fail ipv6_terminal_route_missing
+ "$NFT" list chain inet hideme output 2>/dev/null | grep -Fq 'meta mark 0x484d oifname != "hideme0" counter reject' || fail kill_switch_rule_missing
 }
-JSON
-chmod 600 "$tmp"
-"$SING_BOX" check -c "$tmp" >/dev/null 2>&1 || fail "sing_box_config_invalid"
-mv -f "$tmp" "$CONFIG"
-trap - EXIT HUP INT TERM
-echo "socks_listen=$LISTEN:$PORT"
-echo "socks_udp=enabled"
-echo "wireguard_handshake=recent"
-echo "outbound_mark=$DATA_MARK"
-echo "ipv4_outbound=hideme0"
-echo "ipv6_outbound=blocked"
-echo "config=$CONFIG"
-[ "$ACTION" = "--check-only" ] && exit 0
-exec "$SING_BOX" run -c "$CONFIG"
- || fail "wireguard_outer_mark_readback_failed"
-
-# A configured interface is not a connected tunnel. Require a recent peer
-# handshake before creating or launching the SOCKS listener.
-HANDSHAKE_WAIT="${HIDEME_HANDSHAKE_WAIT:-30}"
-case "$HANDSHAKE_WAIT" in ''|*[!0-9]*) fail "invalid_handshake_wait" ;; esac
-handshake_ready=0
-elapsed=0
-while [ "$elapsed" -le "$HANDSHAKE_WAIT" ]; do
-  now="$(date +%s)"
-  latest="$("$WG" show hideme0 latest-handshakes 2>/dev/null | awk 'NF >= 2 && $2 ~ /^[0-9]+$/ { if ($2 > max) max=$2 } END { print max+0 }')"
-  case "$latest" in ''|*[!0-9]*) latest=0 ;; esac
-  if [ "$latest" -gt 0 ] && [ "$latest" -le "$now" ] && [ $((now - latest)) -le 180 ]; then
-    handshake_ready=1
-    break
-  fi
-  [ "$elapsed" -lt "$HANDSHAKE_WAIT" ] || break
-  sleep 1
-  elapsed=$((elapsed + 1))
+latest_handshake() { "$WG" show hideme0 latest-handshakes 2>/dev/null | awk 'NF >= 2 && $2 ~ /^[0-9]+$/ { if ($2 > max) max=$2 } END { print max+0 }'; }
+check_paths
+WAIT="${HIDEME_HANDSHAKE_WAIT:-30}"; case "$WAIT" in ''|*[!0-9]*) fail invalid_handshake_wait ;; esac
+elapsed=0; ready=0
+while [ "$elapsed" -le "$WAIT" ]; do
+ now="$(date +%s)"; latest="$(latest_handshake)"
+ if [ "$latest" -gt 0 ] && [ "$latest" -le "$now" ] && [ $((now-latest)) -le 180 ]; then ready=1; break; fi
+ [ "$elapsed" -lt "$WAIT" ] || break
+ sleep 1; elapsed=$((elapsed+1))
 done
-[ "$handshake_ready" -eq 1 ] || fail "wireguard_handshake_not_ready"
-"$IP" -4 rule show | grep -Eiq "^$RULE_PRIORITY:.*fwmark 0x0*484d/0xffffffff.*lookup $TABLE" || fail "ipv4_policy_rule_missing"
-"$IP" -6 rule show | grep -Eiq "^$RULE_PRIORITY:.*fwmark 0x0*484d/0xffffffff.*lookup $TABLE" || fail "ipv6_policy_rule_missing"
-"$IP" -4 route show table "$TABLE" | grep -Eq "^default dev hideme0([[:space:]]|$)" || fail "ipv4_tunnel_route_missing"
-"$IP" -6 route show table "$TABLE" | grep -Eq "^unreachable default([[:space:]]|$)" || fail "ipv6_terminal_route_missing"
-"$NFT" list chain inet hideme output 2>/dev/null | grep -Fq 'meta mark 0x484d oifname != "hideme0" counter reject' || fail "kill_switch_rule_missing"
-
-mkdir -p "$RUNDIR"
-chmod 700 "$RUNDIR"
-tmp="$CONFIG.tmp.$$"
+[ "$ready" -eq 1 ] || fail wireguard_handshake_not_ready
+check_paths
+mkdir -p "$RUNDIR"; chmod 700 "$RUNDIR"; tmp="$CONFIG.tmp.$$"
 trap 'rm -f "$tmp"' EXIT HUP INT TERM
 cat >"$tmp" <<'JSON'
-{
-  "log": {
-    "level": "warn"
-  },
-  "inbounds": [
-    {
-      "type": "socks",
-      "tag": "hideme-socks-in",
-      "listen": "127.0.0.1",
-      "listen_port": 44026,
-      "udp": true
-    }
-  ],
-  "outbounds": [
-    {
-      "type": "direct",
-      "tag": "hideme-wg-out",
-      "routing_mark": 18509
-    }
-  ],
-  "route": {
-    "final": "hideme-wg-out"
-  }
-}
+{"log":{"level":"warn"},"inbounds":[{"type":"socks","tag":"hideme-socks-in","listen":"127.0.0.1","listen_port":44026,"udp":true}],"outbounds":[{"type":"direct","tag":"hideme-wg-out","routing_mark":18509}],"route":{"final":"hideme-wg-out"}}
 JSON
-chmod 600 "$tmp"
-"$SING_BOX" check -c "$tmp" >/dev/null 2>&1 || fail "sing_box_config_invalid"
-mv -f "$tmp" "$CONFIG"
-trap - EXIT HUP INT TERM
-echo "socks_listen=$LISTEN:$PORT"
-echo "socks_udp=enabled"
-echo "outbound_mark=$DATA_MARK"
-echo "ipv4_outbound=hideme0"
-echo "ipv6_outbound=blocked"
-echo "config=$CONFIG"
-[ "$ACTION" = "--check-only" ] && exit 0
+chmod 600 "$tmp"; "$SING_BOX" check -c "$tmp" >/dev/null 2>&1 || fail sing_box_config_invalid
+mv -f "$tmp" "$CONFIG"; trap - EXIT HUP INT TERM
+echo "socks_listen=127.0.0.1:44026"; echo "socks_udp=enabled"; echo "wireguard_handshake=recent"
+echo "outbound_mark=$DATA_MARK"; echo "ipv4_outbound=hideme0"; echo "ipv6_outbound=blocked"; echo "config=$CONFIG"
+[ "$ACTION" = --check-only ] && exit 0
 exec "$SING_BOX" run -c "$CONFIG"
