@@ -39,7 +39,6 @@ if token == "" or token:find("[^A-Za-z0-9._~+/=-]") then os.exit(2) end
 io.write(json.stringify({domain="hide.me", host=os.getenv("HIDEME_HOST"),
   sessionToken=token}))
 ' >"$work/disconnect.json" || {
-	rm -f "$STATE"
 	echo "error=disconnect_request_encoding_failed" >&2
 	exit 1
 }
@@ -47,13 +46,11 @@ unset session_token
 
 if ! "$API" server-post-status-pinned "$server" disconnect "$api_ip" \
 	<"$work/disconnect.json" >"$work/reply"; then
-	rm -f "$STATE"
 	echo "error=provider_disconnect_transport_failed" >&2
 	exit 1
 fi
 status="$(sed -n 's/^__HIDEME_HTTP_STATUS__\([0-9][0-9][0-9]\)$/\1/p' "$work/reply" | tail -n 1)"
-rm -f "$STATE"
 case "$status" in
-	2[0-9][0-9]) echo "ok=provider_session_released" ;;
+	2[0-9][0-9]) rm -f "$STATE"; echo "ok=provider_session_released" ;;
 	*) echo "error=provider_disconnect_http_error" >&2; exit 1 ;;
 esac
