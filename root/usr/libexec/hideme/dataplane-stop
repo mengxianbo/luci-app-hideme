@@ -1,0 +1,40 @@
+#!/bin/sh
+# Remove only package-owned hide.me dataplane; caller must stop SOCKS first.
+set -eu
+IP="$(command -v ip 2>/dev/null || true)"
+NFT="$(command -v nft 2>/dev/null || true)"
+IFACE="hideme0"
+TABLE="226"
+RULE_PRIORITY="10426"
+DATA_MARK="0x484d"
+UNREACHABLE_METRIC="42760"
+fail() { echo "error=$1" >&2; exit 1; }
+[ "$#" -le 1 ] || fail "usage: dataplane-stop [runtime-dir]"
+RUNDIR="/var/run/hideme"
+[ "$#" -eq 1 ] && RUNDIR="$1"
+[ "$(id -u)" = "0" ] || fail "must_be_root"
+[ -n "$IP" ] && [ -n "$NFT" ] || fail "dataplane_tools_missing"
+if [ -s "$RUNDIR/socks.pid" ]; then
+  socks_pid="$(sed -n '1p' "$RUNDIR/socks.pid")"
+  case "$socks_pid" in ''|*[!0-9]*) fail "invalid_socks_pid_file" ;; esac
+  if kill -0 "$socks_pid" 2>/dev/null; then fail "stop_socks_before_dataplane"; fi
+  rm -f "$RUNDIR/socks.pid"
+fi
+# Keep nftables protection until interface, policy rules and routes are gone.
+if "$IP" link show dev "$IFACE" >/dev/null 2>&1; then "$IP" link delete dev "$IFACE"; fi
+if "$IP" -4 rule show | grep -q "^$RULE_PRIORITY:"; then
+  "$IP" -4 rule del priority "$RULE_PRIORITY" fwmark "$DATA_MARK/0xffffffff" lookup "$TABLE"
+fi
+if "$IP" -6 rule show | grep -q "^$RULE_PRIORITY:"; then
+  "$IP" -6 rule del priority "$RULE_PRIORITY" fwmark "$DATA_MARK/0xffffffff" lookup "$TABLE"
+fi
+if "$IP" -4 route show table "$TABLE" | grep -q "unreachable default"; then
+  "$IP" -4 route del unreachable default metric "$UNREACHABLE_METRIC" table "$TABLE"
+fi
+if "$IP" -6 route show table "$TABLE" | grep -q "unreachable default"; then
+  "$IP" -6 route del unreachable default metric "$UNREACHABLE_METRIC" table "$TABLE"
+fi
+if "$NFT" list table inet hideme >/dev/null 2>&1; then "$NFT" delete table inet hideme; fi
+rm -f "$RUNDIR/wireguard.conf"
+echo "dataplane=stopped"
+echo "kill_switch=removed_after_route_teardown"

@@ -7,6 +7,10 @@ on:
       - 'Makefile'
       - 'root/**'
       - 'po/**'
+      - 'tests/**'
+      - 'docs/**'
+      - 'scripts/**'
+      - 'native/**'
       - '.github/workflows/build-ipk.yml'
   workflow_dispatch:
   pull_request:
@@ -14,6 +18,10 @@ on:
       - 'Makefile'
       - 'root/**'
       - 'po/**'
+      - 'tests/**'
+      - 'docs/**'
+      - 'scripts/**'
+      - 'native/**'
       - '.github/workflows/build-ipk.yml'
 
 permissions:
@@ -36,7 +44,33 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential clang flex bison g++ gawk \
             gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev \
-            python3-setuptools rsync unzip zlib1g-dev file wget curl zstd
+            python3-setuptools rsync unzip zlib1g-dev file wget curl zstd nftables
+
+      - name: Compile and runtime-verify SO_MARK helper
+        run: |
+          set -eux
+          cc -Wall -Wextra -Werror -fPIC -shared \
+            "${GITHUB_WORKSPACE}/native/hideme-mark-preload.c" \
+            -o "${RUNNER_TEMP}/libhideme-mark.so"
+          cc -Wall -Wextra -Werror \
+            "${GITHUB_WORKSPACE}/tests/hideme-mark-check.c" \
+            -o "${RUNNER_TEMP}/hideme-mark-check"
+          python3 "${GITHUB_WORKSPACE}/tests/test-mark-helper-contract.py"
+          # Execute the real interposer as root and read SO_MARK back from
+          # fresh IPv4 and IPv6 sockets. This is a runtime test, not a compile
+          # or source-text assertion. It validates the host ABI only; the
+          # OpenWrt musl build and target-device test remain separate gates.
+          sudo env LD_PRELOAD="${RUNNER_TEMP}/libhideme-mark.so" \
+            "${RUNNER_TEMP}/hideme-mark-check"
+          sudo env LD_PRELOAD="${RUNNER_TEMP}/libhideme-mark.so" HIDEME_SOCKET_MARK=0x484d HIDEME_EXPECT_MARK=0x484d \
+            "${RUNNER_TEMP}/hideme-mark-check"
+          sudo install -m 0755 "${RUNNER_TEMP}/libhideme-mark.so" /tmp/libhideme-mark.so
+          sudo python3 "${GITHUB_WORKSPACE}/tests/test-curl-socket-mark-runtime.py"
+          sudo rm -f /tmp/libhideme-mark.so
+          cc -Wall -Wextra -Werror "${GITHUB_WORKSPACE}/native/hideme-dns-resolve.c" -o "${RUNNER_TEMP}/hideme-dns-resolve"
+          sudo install -m 0755 "${RUNNER_TEMP}/hideme-dns-resolve" /tmp/hideme-dns-resolve
+          sudo python3 "${GITHUB_WORKSPACE}/tests/test-marked-dns-runtime.py"
+          sudo rm -f /tmp/hideme-dns-resolve
 
       - name: Download and verify OpenWrt 24.10.8 x86/64 SDK
         env:
@@ -51,44 +85,71 @@ jobs:
           mkdir -p "${RUNNER_TEMP}/openwrt-sdk"
           tar --zstd -xf "/tmp/${SDK_FILE}" -C "${RUNNER_TEMP}/openwrt-sdk" --strip-components=1
 
+      - name: Cross-compile SO_MARK helper for OpenWrt musl
+        working-directory: ${{ runner.temp }}/openwrt-sdk
+        run: |
+          set -eux
+          export STAGING_DIR="${PWD}/staging_dir"
+          TARGET_CC="$(find staging_dir/toolchain-* -path '*/bin/*-gcc' -print -quit)"
+          test -n "$TARGET_CC"
+          mkdir -p "${GITHUB_WORKSPACE}/root/usr/lib/hideme"
+          "$TARGET_CC" -Os -fPIC -shared -Wall -Wextra -Werror \
+            -Wl,-z,relro -Wl,-z,now \
+            "${GITHUB_WORKSPACE}/native/hideme-mark-preload.c" \
+            -o "${GITHUB_WORKSPACE}/root/usr/lib/hideme/libhideme-mark.so"
+          mkdir -p "${GITHUB_WORKSPACE}/root/usr/libexec/hideme"
+          "$TARGET_CC" -Os -Wall -Wextra -Werror \
+            "${GITHUB_WORKSPACE}/tests/hideme-mark-check.c" \
+            -o "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/mark-check"
+          "$TARGET_CC" -Os -Wall -Wextra -Werror "${GITHUB_WORKSPACE}/native/hideme-dns-resolve.c" -o "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/dns-resolve"
+          file "${GITHUB_WORKSPACE}/root/usr/lib/hideme/libhideme-mark.so"
+          file "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/mark-check"
+
       - name: Prepare LuCI feed and package
         working-directory: ${{ runner.temp }}/openwrt-sdk
         run: |
           set -eux
           ./scripts/feeds update -a
           ./scripts/feeds install -a
-
-          # luci.mk copies root/ with cp -pR; normalize script modes before staging.
-          chmod 0755 "${GITHUB_WORKSPACE}/root/etc/init.d/hideme" "${GITHUB_WORKSPACE}/root/usr/libexec/rpcd/hideme" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/provider-api" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/login" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/platform-check" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/wireguard-prepare" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/provider-connect"
-          for f in root/etc/init.d/hideme root/usr/libexec/rpcd/hideme root/usr/libexec/hideme/provider-api root/usr/libexec/hideme/login root/usr/libexec/hideme/platform-check root/usr/libexec/hideme/wireguard-prepare root/usr/libexec/hideme/provider-connect; do
+          chmod 0755 "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/socks-start" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/dns-resolve" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/mark-check" "${GITHUB_WORKSPACE}/root/etc/init.d/hideme" "${GITHUB_WORKSPACE}/root/usr/libexec/rpcd/hideme" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/provider-api" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/login" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/platform-check" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/wireguard-prepare" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/provider-connect" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/provider-disconnect" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/dataplane-start" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/dataplane-stop" "${GITHUB_WORKSPACE}/root/usr/libexec/hideme/service-run"
+          for f in root/etc/init.d/hideme root/usr/libexec/rpcd/hideme root/usr/libexec/hideme/provider-api root/usr/libexec/hideme/login root/usr/libexec/hideme/platform-check root/usr/libexec/hideme/wireguard-prepare root/usr/libexec/hideme/provider-connect root/usr/libexec/hideme/provider-disconnect root/usr/libexec/hideme/dataplane-start root/usr/libexec/hideme/dataplane-stop root/usr/libexec/hideme/service-run; do
             test -x "${GITHUB_WORKSPACE}/$f"
           done
-
-          # Place the package in the checked-out LuCI applications feed so
-          # the SDK's feed index discovers its luci.mk package definition.
           mkdir -p feeds/luci/applications/luci-app-hideme
           rsync -a --delete "${GITHUB_WORKSPACE}/" feeds/luci/applications/luci-app-hideme/ \
             --exclude '.git' --exclude '.github'
-
-          # The first feed update ran before the local package was copied.
-          # Rebuild the LuCI index without updating/replacing the upstream feed.
           ./scripts/feeds update -i luci
           grep -q 'luci-app-hideme' feeds/luci.index
           ./scripts/feeds install -p luci luci-app-hideme
-
           PKG_DIR=package/feeds/luci/luci-app-hideme
           test -f "$PKG_DIR/Makefile"
           test -f "$PKG_DIR/root/usr/libexec/hideme/provider-api"
           test -f "$PKG_DIR/root/usr/libexec/hideme/login"
-          for f in etc/init.d/hideme usr/libexec/rpcd/hideme usr/libexec/hideme/provider-api usr/libexec/hideme/login usr/libexec/hideme/platform-check usr/libexec/hideme/wireguard-prepare usr/libexec/hideme/provider-connect; do
+          test -s "$PKG_DIR/root/usr/lib/hideme/libhideme-mark.so"
+          test -x "$PKG_DIR/root/usr/libexec/hideme/dns-resolve"
+          test -x "$PKG_DIR/root/usr/libexec/hideme/socks-start"
+          test -x "$PKG_DIR/root/usr/libexec/hideme/mark-check"
+          for f in etc/init.d/hideme usr/libexec/rpcd/hideme usr/libexec/hideme/provider-api usr/libexec/hideme/login usr/libexec/hideme/platform-check usr/libexec/hideme/wireguard-prepare usr/libexec/hideme/provider-connect usr/libexec/hideme/provider-disconnect; do
             test -x "$PKG_DIR/root/$f"
           done
           sh -n "$PKG_DIR/root/etc/init.d/hideme"
           sh -n "$PKG_DIR/root/usr/libexec/hideme/provider-api"
+          python3 "${GITHUB_WORKSPACE}/tests/test-provider-api-mark-contract.py"
           sh -n "$PKG_DIR/root/usr/libexec/hideme/login"
           sh -n "$PKG_DIR/root/usr/libexec/hideme/platform-check"
           sh -n "$PKG_DIR/root/usr/libexec/hideme/wireguard-prepare"
           sh -n "$PKG_DIR/root/usr/libexec/hideme/provider-connect"
+          sh -n "$PKG_DIR/root/usr/libexec/hideme/provider-disconnect"
+          sh -n "$PKG_DIR/root/usr/libexec/hideme/dataplane-start"
+          sh -n "$PKG_DIR/root/usr/libexec/hideme/dataplane-stop"
+          sh -n "$PKG_DIR/root/usr/libexec/hideme/socks-start"
+          sh -n "$PKG_DIR/root/usr/libexec/hideme/service-run"
+          python3 "${GITHUB_WORKSPACE}/tests/test-service-lifecycle-contract.py"
+          python3 "${GITHUB_WORKSPACE}/tests/test-socks-start-contract.py"
+          python3 "${GITHUB_WORKSPACE}/tests/test-dataplane-contract.py"
+          python3 "${GITHUB_WORKSPACE}/tests/test-provider-session-contract.py"
+          sh -n "${GITHUB_WORKSPACE}/scripts/collect-passwall-diagnostics.sh"
+          python3 "${GITHUB_WORKSPACE}/tests/test-provider-connect-contract.py"
           sh -n "$PKG_DIR/root/usr/libexec/rpcd/hideme"
           python3 -m json.tool "$PKG_DIR/root/usr/share/rpcd/acl.d/luci-app-hideme.json" >/dev/null
           python3 -m json.tool "$PKG_DIR/root/usr/share/luci/menu.d/luci-app-hideme.json" >/dev/null
@@ -112,16 +173,12 @@ jobs:
           test -n "$I18N_IPK" || { echo "Missing Simplified Chinese LuCI translation package"; find bin/packages -type f -name '*hideme*.ipk' -print; exit 1; }
           mkdir -p "${GITHUB_WORKSPACE}/dist"
           cp -v "$MAIN_IPK" "$I18N_IPK" "${GITHUB_WORKSPACE}/dist/"
-          sha256sum "${GITHUB_WORKSPACE}"/dist/*.ipk | tee "${GITHUB_WORKSPACE}/dist/SHA256SUMS"
-
-          # Verify executable bits in the final IPK payload, not only the staging tree.
+          (cd "${GITHUB_WORKSPACE}/dist" && sha256sum *.ipk > SHA256SUMS)
+          (cd "${GITHUB_WORKSPACE}/dist" && sha256sum -c SHA256SUMS)
           IPK="$(find "${GITHUB_WORKSPACE}/dist" -type f -name 'luci-app-hideme_*.ipk' -print -quit)"
           python3 - "$IPK" "${RUNNER_TEMP}/hideme-data.tar.gz" <<'PY'
           import subprocess, sys, tarfile
           ipk_path, data_path = sys.argv[1:3]
-
-          # OpenWrt SDKs may emit an ar-based or tar-based .ipk container.
-          # Read data.tar.gz from either representation without assuming Debian ar.
           try:
               with tarfile.open(ipk_path, 'r:*') as package:
                   data_member = next(
@@ -138,11 +195,7 @@ jobs:
                       output.write(source.read())
           except tarfile.ReadError:
               with open(data_path, 'wb') as output:
-                  subprocess.run(
-                      ['ar', 'p', ipk_path, 'data.tar.gz'],
-                      check=True, stdout=output,
-                  )
-
+                  subprocess.run(['ar', 'p', ipk_path, 'data.tar.gz'], check=True, stdout=output)
           required = {
               './etc/init.d/hideme',
               './usr/libexec/rpcd/hideme',
@@ -151,6 +204,14 @@ jobs:
               './usr/libexec/hideme/platform-check',
               './usr/libexec/hideme/wireguard-prepare',
               './usr/libexec/hideme/provider-connect',
+              './usr/libexec/hideme/provider-disconnect',
+              './usr/libexec/hideme/dataplane-start',
+              './usr/libexec/hideme/dataplane-stop',
+              './usr/lib/hideme/libhideme-mark.so',
+              './usr/libexec/hideme/mark-check',
+              './usr/libexec/hideme/dns-resolve',
+              './usr/libexec/hideme/socks-start',
+              './usr/libexec/hideme/service-run',
           }
           with tarfile.open(data_path, 'r:gz') as archive:
               members = {m.name: m for m in archive.getmembers()}
@@ -159,7 +220,7 @@ jobs:
               raise SystemExit('Missing executable payload files: ' + ', '.join(sorted(missing)))
           bad = [name for name in sorted(required) if not (members[name].mode & 0o111)]
           if bad:
-              raise SystemExit('Files missing executable bits in IPK: ' + ', '.join(bad))
+              raise SystemExit('Files missing executable bits in IPK: ' + ', '.join(sorted(bad)))
           print('Verified executable modes in final IPK:', ', '.join(sorted(required)))
           PY
 

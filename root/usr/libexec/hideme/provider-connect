@@ -30,10 +30,17 @@ esac
 HOST="${SERVER%%.*}"
 mkdir -p "$RUNDIR" "$TOKEN_DIR" || fail "runtime_directory_failed"
 chmod 700 "$RUNDIR" "$TOKEN_DIR" || fail "runtime_permissions_failed"
+[ ! -e "$RUNDIR/session.state" ] || fail "provider_session_already_active"
 
 work="$(mktemp -d "$RUNDIR/connect.XXXXXX")" || fail "temporary_file_failed"
+CONNECT_OK=0
 chmod 700 "$work"
-cleanup() { rm -rf "$work"; }
+cleanup() {
+	rm -rf "$work"
+	if [ "$CONNECT_OK" -ne 1 ]; then
+		rm -f "$RUNDIR/wireguard.conf"
+	fi
+}
 trap cleanup EXIT HUP INT TERM
 
 # Build the API request with a JSON encoder; token never appears in argv.
@@ -59,7 +66,7 @@ printf '%s' "$request" >"$work/connect.json"
 unset request
 
 # Capture HTTP status separately. TLS errors remain hard failures.
-if ! "$API" server-post-status "$SERVER" connect <"$work/connect.json" >"$work/connect.reply"; then
+if ! HIDEME_RESOLVED_IP_FILE="$work/server-api-ip" "$API" server-post-status "$SERVER" connect <"$work/connect.json" >"$work/connect.reply"; then
 	fail "connect_transport_failed"
 fi
 status="$(sed -n 's/^__HIDEME_HTTP_STATUS__\([0-9][0-9][0-9]\)$/\1/p' "$work/connect.reply" | tail -n 1)"
@@ -109,7 +116,7 @@ io.write(json.stringify({domain="hide.me", host=os.getenv("HIDEME_HOST"),
 		)" || fail "connect_retry_encoding_failed"
 		printf '%s' "$request" >"$work/connect-retry.json"
 		unset request
-		if ! "$API" server-post-status "$SERVER" connect <"$work/connect-retry.json" >"$work/connect.retry.reply"; then
+		if ! HIDEME_RESOLVED_IP_FILE="$work/server-api-ip" "$API" server-post-status "$SERVER" connect <"$work/connect-retry.json" >"$work/connect.retry.reply"; then
 			fail "connect_retry_transport_failed"
 		fi
 		status="$(sed -n 's/^__HIDEME_HTTP_STATUS__\([0-9][0-9][0-9]\)$/\1/p' "$work/connect.retry.reply" | tail -n 1)"
@@ -122,7 +129,32 @@ io.write(json.stringify({domain="hide.me", host=os.getenv("HIDEME_HOST"),
 	*) fail "provider_connect_http_error" ;;
 esac
 
-# Parse only the audited response fields; reject unexpected types and values.
+# Persist the remote session token before validating tunnel metadata. If later
+# local setup fails, service-run can still release the provider-side session.
+api_ip="$(sed -n '1p' "$work/server-api-ip" 2>/dev/null || true)"
+printf '%s\n' "$api_ip" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' ||
+	fail "provider_api_endpoint_not_recorded"
+if ! "$LUA" - "$work/connect.body" "$work/session-token" <<'LUA'
+local json = require "luci.jsonc"
+local f = assert(io.open(arg[1], "r"))
+local obj = json.parse(f:read("*a")); f:close()
+local token = type(obj) == "table" and obj.sessionToken or nil
+if type(token) ~= "string" or #token < 1 or #token > 4096 or
+   token:find("[^A-Za-z0-9._~+/=-]") then os.exit(2) end
+local out = assert(io.open(arg[2], "w")); out:write(token); out:close()
+LUA
+then
+	fail "provider_session_token_missing"
+fi
+session_tmp="$(mktemp "$RUNDIR/.session.state.XXXXXX")" || fail "provider_session_state_write_failed"
+{
+	printf '%s\n' "$SERVER" "$HOST" "$api_ip" "432"
+	cat "$work/session-token"
+	printf '\n'
+} >"$session_tmp" || fail "provider_session_state_write_failed"
+chmod 600 "$session_tmp" || fail "provider_session_state_permissions_failed"
+mv -f "$session_tmp" "$RUNDIR/session.state" || fail "provider_session_state_commit_failed"
+
 if ! "$LUA" - "$work/connect.body" "$work/metadata" <<'LUA'
 local json = require "luci.jsonc"
 local input, output = arg[1], arg[2]
@@ -149,6 +181,7 @@ local function key(v)
   return #v == 44 and v:match("^[A-Za-z0-9+/]+=$") ~= nil
 end
 if not key(fields[1]) or not key(fields[2]) then os.exit(2) end
+if #fields[10] > 4096 or not fields[10]:match("^[A-Za-z0-9._~+/=-]+$") then os.exit(2) end
 if not fields[3]:match("^%d+$") then os.exit(2) end
 local keep = fields[3]
 if #keep > 9 and keep:sub(-9) == "000000000" then keep = keep:sub(1, -10) end
@@ -181,30 +214,98 @@ end
 if not ip_only(fields[4]) or not ip_only(fields[8]) or not ip_only(fields[9]) then os.exit(2) end
 local out = assert(io.open(output, "w"))
 out:write(table.concat({fields[1], fields[2], tostring(keepn), fields[4],
-  tostring(port), fields[6], fields[7], fields[8], fields[9]}, "\n"), "\n")
+  tostring(port), fields[6], fields[7], fields[8], fields[9], fields[10]}, "\n"), "\n")
 out:close()
 LUA
 then
 	fail "provider_response_invalid"
 fi
 
-# Confirm endpoint and DNS addresses parse as IP destinations using iproute2.
+# Validate address syntax independently of the current routing table.
+# A valid provider IPv6 address must not be rejected merely because this host
+# currently has no IPv6 default route.
+if ! "$LUA" - "$work/metadata" <<'LUA'
+local path = arg[1]
+local f = assert(io.open(path, "r"))
+local t = {}
+for line in f:lines() do t[#t+1] = line end
+f:close()
+if #t ~= 10 then os.exit(2) end
+
+local function ipv4(s)
+  if type(s) ~= "string" or #s > 15 then return false end
+  local n = 0
+  for part in s:gmatch("[^.]+") do
+    if not part:match("^%d%d?%d?$") then return false end
+    local v = tonumber(part)
+    if not v or v > 255 then return false end
+    n = n + 1
+  end
+  return n == 4 and not s:find("%.%.") and s:sub(1,1) ~= "." and s:sub(-1) ~= "."
+end
+
+local function ipv6(s)
+  if type(s) ~= "string" or not s:find(":", 1, true) then return false end
+  if s:find("[^0-9A-Fa-f:.]") or s:find(":::", 1, true) then return false end
+  if s:sub(1,1) == ":" and s:sub(1,2) ~= "::" then return false end
+  if s:sub(-1) == ":" and s:sub(-2) ~= "::" then return false end
+  -- Convert a dotted IPv4 tail into its two hexadecimal groups.
+  if s:find(".", 1, true) then
+    local tail = s:match("([^:]+)$")
+    if not tail or not ipv4(tail) then return false end
+    local a,b,c,d = tail:match("^(%d+)%.(%d+)%.(%d+)%.(%d+)$")
+    local x = tonumber(a)*256 + tonumber(b)
+    local y = tonumber(c)*256 + tonumber(d)
+    s = s:sub(1, #s - #tail) .. string.format("%x:%x", x, y)
+  end
+  local first = s:find("::", 1, true)
+  if first and s:find("::", first + 2, true) then return false end
+  local compressed = first ~= nil
+  local groups = {}
+  for part in s:gmatch("[^:]+") do
+    if #part < 1 or #part > 4 or not part:match("^[0-9A-Fa-f]+$") then return false end
+    groups[#groups+1] = part
+  end
+  if compressed then return #groups < 8 end
+  return #groups == 8 and not s:find("::", 1, true)
+end
+
+local function valid_ip(s, family)
+  if family == 4 then return ipv4(s) end
+  if family == 6 then return ipv6(s) end
+  return false
+end
+
+local function cidr(s, family)
+  local addr, prefix = s:match("^([^/]+)/(%d+)$")
+  if not addr or not valid_ip(addr, family) then return false end
+  local p = tonumber(prefix)
+  return p ~= nil and p >= 0 and p <= (family == 4 and 32 or 128)
+end
+
+local endpoint_family = t[4]:find(":", 1, true) and 6 or 4
+if not valid_ip(t[4], endpoint_family) then os.exit(2) end
+if not cidr(t[6], 4) or not cidr(t[7], 6) then os.exit(2) end
+if not valid_ip(t[8], 4) or not valid_ip(t[9], 6) then os.exit(2) end
+LUA
+then
+	fail "provider_address_invalid"
+fi
+
+# Rehydrate the validated endpoint literal from the metadata file.
 endpoint_ip="$(sed -n '4p' "$work/metadata")"
-case "$endpoint_ip" in
-	*:* ) ip -6 route get "$endpoint_ip" >/dev/null 2>&1 || fail "provider_endpoint_unreachable" ;;
-	* ) ip -4 route get "$endpoint_ip" >/dev/null 2>&1 || fail "provider_endpoint_unreachable" ;;
-esac
-# DNS and assigned tunnel addresses are validated as IP literals by the
-# strict response parser; they are not required to be WAN-routable before
-# the tunnel exists.
+[ -n "$endpoint_ip" ] || fail "provider_endpoint_missing"
 
 # Build a root-only WireGuard config. The caller must install its own
 # isolated policy routing and kill switch before applying this config.
 wgconf="$RUNDIR/wireguard.conf"
 {
-	printf '[Interface]\nPrivateKey=%s\n' "$private_key"
+	# wg-quick must not install routes or alter the system default route.
+	# The isolated policy table and kill switch are owned by the dataplane layer.
+	printf '[Interface]\nPrivateKey=%s\nAddress=%s,%s\nTable=off\n' \
+		"$private_key" "$(sed -n '6p' "$work/metadata")" "$(sed -n '7p' "$work/metadata")"
 	printf '[Peer]\nPublicKey=%s\nPresharedKey=%s\n' "$(sed -n '1p' "$work/metadata")" "$(sed -n '2p' "$work/metadata")"
-	printf 'AllowedIPs=0.0.0.0/0\nAllowedIPs=::/0\n'
+	printf 'AllowedIPs=0.0.0.0/0,::/0\n'
 	case "$endpoint_ip" in
 	*:* ) endpoint_value="[$endpoint_ip]" ;;
 	* ) endpoint_value="$endpoint_ip" ;;
@@ -212,6 +313,7 @@ esac
 	printf 'Endpoint=%s:%s\nPersistentKeepalive=%s\n' "$endpoint_value" "$(sed -n '5p' "$work/metadata")" "$(sed -n '3p' "$work/metadata")"
 } >"$wgconf" || fail "wireguard_config_write_failed"
 chmod 600 "$wgconf"
+
 unset private_key public_key
 
 # Return non-secret metadata only. DNS values are informational; never write
@@ -225,3 +327,4 @@ f:close()
 io.write(json.stringify({ok=true, config=arg[1], endpoint=t[4],
   endpoint_port=tonumber(t[5]), ipv4=t[6], ipv6=t[7], dns4=t[8], dns6=t[9]}), "\n")
 LUA
+CONNECT_OK=1

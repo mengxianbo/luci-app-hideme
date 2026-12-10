@@ -9,7 +9,7 @@ Independent hide.me VPN manager and loopback SOCKS5 provider for OpenWrt 24.10.x
 - Keep tunnel routing isolated from the router's main default route.
 - Force SOCKS5 relay traffic through the hide.me WireGuard tunnel only.
 - Fail closed when tunnel or policy-routing protection is unavailable.
-- Route hide.me control-plane requests through the configured PassWall local proxy, without sending the hide.me tunnel's outer WireGuard transport through that proxy.
+- Send hide.me control-plane requests directly over the WAN with the dedicated `SO_MARK=0x000000ff` exemption; do not use PassWall's local SOCKS proxy. The exemption must be verified against the target device's exact PassWall rules before service activation.
 - Do not change LAN DHCP, global DNS, PassWall, OpenRung, or the system default route.
 
 ## Runtime WireGuard compatibility

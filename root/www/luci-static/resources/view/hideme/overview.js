@@ -77,6 +77,7 @@ function statusPanel(data) {
 		[ _('hide.me 账户'), data && data.logged_in ? _('已登录') : _('未登录') ],
 		[ _('WireGuard 工具'), data && data.wireguard_tools ? _('已安装') : _('未安装') ],
 		[ _('内核隧道能力'), data && data.wireguard_kernel_capability ? capabilityLabel(data.wireguard_kernel_capability) : _('请运行环境检测') ],
+		[ _('SO_MARK 控制面标记'), data && data.control_socket_mark ? capabilityLabel(data.control_socket_mark) : _('请运行环境检测') ],
 		[ _('固定 SOCKS5 地址'), '127.0.0.1:44026' ],
 		[ _('VPN 服务'), data && data.service_ready ? _('已就绪') : _('尚未就绪') ]
 	];
@@ -129,6 +130,7 @@ function statusPanel(data) {
 							result.candidate_kernel_abi ? _('候选 WireGuard 模块 ABI：') + result.candidate_kernel_abi : null,
 							_('WireGuard 工具：') + (result.wireguard_tools === 'available' ? _('已安装') : result.wireguard_tools === 'missing' ? _('缺失') : _('未知')),
 							_('内核隧道能力：') + capabilityLabel(result.wireguard_kernel_capability),
+							_('SO_MARK 控制面标记：') + capabilityLabel(result.control_socket_mark),
 							result.error ? _('失败原因代码：') + result.error : null
 						];
 						ui.showModal(_('WireGuard 检测报告'), [
@@ -142,6 +144,7 @@ function statusPanel(data) {
 						]);
 						callStatus().then(function(next) {
 							next.wireguard_kernel_capability = result.wireguard_kernel_capability || 'unknown';
+							next.control_socket_mark = result.control_socket_mark || 'unknown';
 							var updated = statusPanel(next);
 							if (panel.parentNode)
 								panel.parentNode.replaceChild(updated, panel);

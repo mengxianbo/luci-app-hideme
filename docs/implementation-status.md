@@ -95,3 +95,43 @@ The LuCI overview now provides a Simplified Chinese browser interface for accoun
 The status page deliberately reports the VPN service as not ready while the isolated dataplane and SOCKS activation adapters remain uncertified. The environment-check button may install missing userspace tools or a strictly ABI-matched kernel package through the configured OpenWrt feeds. It reports the platform, kernel release, tools availability, and actual interface capability result. A failed check leaves the service blocked.
 
 The browser dashboard is an operational UI scaffold, not a claim that connect/disconnect/reconnect are already functional. Those controls will be enabled only after the VPN lifecycle and kill-switch implementation is complete and tested.
+
+
+
+## Full dataplane hardening: provider configuration safety correction
+
+The provider negotiation adapter now emits the provider-assigned IPv4 and IPv6 interface addresses in the WireGuard interface stanza, explicitly sets `Table=off`, and combines dual-stack peer AllowedIPs into one directive. This prevents a future `wg-quick` activation from implicitly installing routes or changing the system default route. The provider adapter still does not bring the interface up.
+
+A static CI contract test now checks these invariants and verifies that provider negotiation itself does not add routes, rules, modify network UCI, or touch resolver configuration.
+
+**Still blocked:** provider API and per-server requests currently depend on the PassWall SOCKS proxy. This does not satisfy the intended independent control-plane bypass. No tunnel, policy routing, nftables kill switch, or SOCKS listener is enabled by this change. The init service remains fail-closed pending those components and live-device verification.
+
+
+
+## Provider address validation hardening
+
+The dynamic connect adapter validates provider-supplied endpoint, tunnel CIDR, and DNS literals using strict IPv4/IPv6 syntax and family/prefix checks before writing the WireGuard config. Validation is independent of the host routing table, so a valid IPv6 address is not rejected merely because the host currently lacks an IPv6 default route. Invalid, malformed, or family-mismatched addresses abort negotiation.
+
+This is input validation only. It does not certify provider response authenticity beyond the existing TLS checks, establish endpoint bypass, create a tunnel, or enable the SOCKS dataplane. Service startup remains blocked.
+
+## Upstream hide.me dynamic WireGuard contract cross-check
+
+The provider adapter was cross-checked against hide.me's published OpenWrt integration guide and the upstream `eventure/hide.client.routers` implementation. The documented dynamic flow sends a locally generated public key to the per-server `connect` endpoint; the provider returns a peer public key, preshared key, endpoint, assigned IPv4/IPv6 CIDRs, DNS IPv4/IPv6, a persistent-keepalive value, and a session token. The upstream OpenWrt client normalizes the keepalive field by removing a trailing nine-zero nanosecond suffix before writing the seconds value to WireGuard. Our adapter performs the same normalization and bounds the result to WireGuard's supported 0–65535 interval.
+
+The current adapter's expected JSON names and array positions match that upstream client: `endpoint.IP/Port`, `allowedIps[1..2]`, and `DNS[1..2]`. This is a source-code compatibility cross-check, not a live response capture and not proof that the provider's API contract cannot change.
+
+Remaining provider risks:
+- No real account/API transaction has been performed from the target OpenWrt build; TLS, API behavior, token refresh and response parsing remain unverified at runtime.
+- The adapter currently validates that `sessionToken` exists but does not yet persist it or implement a provider-side disconnect/release operation. That lifecycle must be resolved before repeated reconnects are considered production-ready.
+- hide.me's published OpenWrt guide states that free-plan WireGuard is available through its native clients, while static WireGuard configuration is Premium-only. This plugin relies on the dynamic authenticated API flow, not a static configuration download; free-account eligibility still requires an actual account test.
+
+The provider adapter remains negotiation-only. It must not activate the generated config, and the init service remains fail-closed until control-plane WAN bypass, isolated routing, kill switch, SOCKS5 and teardown behavior are implemented and device-tested.
+
+
+## Provider session-token lifecycle finding
+
+The upstream hide.me Linux client source confirms that the `sessionToken` returned by dynamic WireGuard negotiation is used for a provider-side disconnect operation: POST `/v1.0.0/disconnect` to the same server endpoint with JSON fields `host`, `domain: "hide.me"`, and `sessionToken`. The request rejects an empty token. The existing OpenWrt router script inspected does not provide equivalent explicit release behavior.
+
+Our adapter currently checks that `sessionToken` is present but discards it after parsing. This is now a concrete lifecycle gap, not an unknown API question. Before any reconnect/stop workflow can be production-ready, implement root-only runtime storage tied to the exact connect endpoint and a restricted disconnect transport operation. Never log or expose the token. Local fail-closed teardown must complete even if the remote disconnect call fails; remote release is bounded best-effort cleanup and must not affect kill-switch state.
+
+No disconnect request has been sent against a real account, and retry/idempotence behavior remains unverified. The service remains disabled.
