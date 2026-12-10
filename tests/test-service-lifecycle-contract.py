@@ -109,5 +109,30 @@ with tempfile.TemporaryDirectory(prefix="hideme-connect-fail-") as td:
     events = log.read_text().splitlines()
     assert events == ["platform-check", "provider-connect", "provider-disconnect"], events
 
+with tempfile.TemporaryDirectory(prefix="hideme-stale-session-") as td:
+    root = Path(td)
+    helpers = root / "helpers"
+    helpers.mkdir()
+    rundir = root / "run"
+    rundir.mkdir()
+    (rundir / "session.state").write_text("persisted-session\\n")
+    log = root / "events"
+    env = os.environ.copy()
+    env.update(PATH=f"{helpers}:/usr/bin:/bin", HIDEME_LIBEXEC_DIR=str(helpers),
+               HIDEME_RUNDIR=str(rundir), TEST_LOG=str(log))
+    executable(helpers / "id", "#!/bin/sh\\necho 0\\n")
+    executable(helpers / "platform-check", '#!/bin/sh\\necho platform-check >>"$TEST_LOG"\\nexit 0\\n')
+    executable(helpers / "provider-disconnect", '#!/bin/sh\\necho disconnect >>"$TEST_LOG"\\nrm -f "$HIDEME_RUNDIR/session.state"\\nexit 0\\n')
+    executable(helpers / "provider-connect", '#!/bin/sh\\necho provider-connect >>"$TEST_LOG"\\nexit 0\\n')
+    executable(helpers / "dataplane-start", '#!/bin/sh\\necho dataplane-start >>"$TEST_LOG"\\nexit 1\\n')
+    executable(helpers / "dataplane-stop", '#!/bin/sh\\necho dataplane-stop >>"$TEST_LOG"\\nexit 0\\n')
+    executable(helpers / "socks-start", '#!/bin/sh\\necho unexpected-socks >>"$TEST_LOG"\\n')
+    result = subprocess.run([str(RUN)], env=env, text=True, capture_output=True, timeout=5)
+    assert result.returncode != 0
+    events = log.read_text().splitlines()
+    assert events == ["platform-check", "disconnect", "provider-connect",
+                      "dataplane-start", "dataplane-stop", "disconnect"], events
+    assert not (rundir / "session.state").exists()
+
 print("service supervisor startup, signal teardown, rollback and stale-handshake watchdog: PASS")
 print("Live procd, provider API, WireGuard kernel and WAN leak tests remain outstanding.")
