@@ -91,5 +91,23 @@ while :; do sleep 1; done
     assert "socks-term" in events, events
     assert events.index("socks-term") < events.index("dataplane-stop") < events.index("provider-disconnect"), events
 
+with tempfile.TemporaryDirectory(prefix="hideme-connect-fail-") as td:
+    root = Path(td)
+    helpers = root / "helpers"
+    helpers.mkdir()
+    log = root / "events"
+    env = os.environ.copy()
+    env.update(PATH=f"{helpers}:/usr/bin:/bin", HIDEME_LIBEXEC_DIR=str(helpers),
+               HIDEME_RUNDIR=str(root / "run"), TEST_LOG=str(log))
+    executable(helpers / "id", "#!/bin/sh\\necho 0\\n")
+    executable(helpers / "platform-check", '#!/bin/sh\\necho platform-check >>"$TEST_LOG"\\nexit 0\\n')
+    executable(helpers / "provider-connect", '#!/bin/sh\\necho provider-connect >>"$TEST_LOG"\\nexit 1\\n')
+    for name in ("dataplane-start", "dataplane-stop", "provider-disconnect", "socks-start"):
+        executable(helpers / name, f'#!/bin/sh\\necho {name} >>"$TEST_LOG"\\nexit 0\\n')
+    result = subprocess.run([str(RUN)], env=env, text=True, capture_output=True, timeout=5)
+    assert result.returncode != 0
+    events = log.read_text().splitlines()
+    assert events == ["platform-check", "provider-connect"], events
+
 print("service supervisor startup, signal teardown, rollback and stale-handshake watchdog: PASS")
 print("Live procd, provider API, WireGuard kernel and WAN leak tests remain outstanding.")
