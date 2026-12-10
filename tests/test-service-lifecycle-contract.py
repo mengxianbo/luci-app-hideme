@@ -75,11 +75,11 @@ with tempfile.TemporaryDirectory(prefix="hideme-watchdog-") as td:
     env.update(PATH=f"{helpers}:/usr/bin:/bin", HIDEME_LIBEXEC_DIR=str(helpers),
                HIDEME_RUNDIR=str(root / "run"), TEST_LOG=str(log),
                HIDEME_MONITOR_INTERVAL="0")
-    executable(helpers / "id", "#!/bin/sh\\necho 0\\n")
+    executable(helpers / "id", "#!/bin/sh\necho 0\n")
     for name in ("platform-check", "provider-connect", "dataplane-start", "dataplane-stop", "provider-disconnect"):
         event = name
-        executable(helpers / name, f'#!/bin/sh\\necho "{event}" >>"$TEST_LOG"\\nexit 0\\n')
-    executable(helpers / "wg", "#!/bin/sh\\necho peer 1\\n")
+        executable(helpers / name, f'#!/bin/sh\necho "{event}" >>"$TEST_LOG"\nexit 0\n')
+    executable(helpers / "wg", "#!/bin/sh\necho peer 1\n")
     executable(helpers / "socks-start", """#!/bin/sh
 echo socks-start >>"$TEST_LOG"
 trap 'echo socks-term >>"$TEST_LOG"; exit 0' TERM INT HUP
