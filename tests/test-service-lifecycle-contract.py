@@ -66,5 +66,30 @@ with tempfile.TemporaryDirectory(prefix="hideme-rollback-") as td:
     events = log.read_text().splitlines()
     assert events == ["platform-check", "provider-connect", "dataplane-start", "dataplane-stop", "disconnect"], events
 
-print("service supervisor startup, signal teardown and failure rollback: PASS")
+with tempfile.TemporaryDirectory(prefix="hideme-watchdog-") as td:
+    root = Path(td)
+    helpers = root / "helpers"
+    helpers.mkdir()
+    log = root / "events"
+    env = os.environ.copy()
+    env.update(PATH=f"{helpers}:/usr/bin:/bin", HIDEME_LIBEXEC_DIR=str(helpers),
+               HIDEME_RUNDIR=str(root / "run"), TEST_LOG=str(log),
+               HIDEME_MONITOR_INTERVAL="0")
+    executable(helpers / "id", "#!/bin/sh\\necho 0\\n")
+    for name in ("platform-check", "provider-connect", "dataplane-start", "dataplane-stop", "provider-disconnect"):
+        event = name
+        executable(helpers / name, f'#!/bin/sh\\necho "{event}" >>"$TEST_LOG"\\nexit 0\\n')
+    executable(helpers / "wg", "#!/bin/sh\\necho peer 1\\n")
+    executable(helpers / "socks-start", """#!/bin/sh
+echo socks-start >>"$TEST_LOG"
+trap 'echo socks-term >>"$TEST_LOG"; exit 0' TERM INT HUP
+while :; do sleep 1; done
+""")
+    result = subprocess.run([str(RUN)], env=env, text=True, capture_output=True, timeout=8)
+    assert result.returncode != 0, result
+    events = log.read_text().splitlines()
+    assert "socks-term" in events, events
+    assert events.index("socks-term") < events.index("dataplane-stop") < events.index("provider-disconnect"), events
+
+print("service supervisor startup, signal teardown, rollback and stale-handshake watchdog: PASS")
 print("Live procd, provider API, WireGuard kernel and WAN leak tests remain outstanding.")
